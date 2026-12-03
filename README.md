@@ -5,24 +5,24 @@
 Monitor subscription quotas, plan your daily allowance, and follow API balances with a portable Windows app. Choose the modules you use: ChatGPT / Codex, Antigravity, Claude, Cursor, Grok, MiniMax, z.ai, Kimi and more.
 
 <p>
-  <img src="https://img.shields.io/badge/version-2.4.4-10a37f" alt="Version 2.4.4">
+  <img src="https://img.shields.io/badge/version-2.5.0-10a37f" alt="Version 2.5.0">
   <img src="https://img.shields.io/badge/platform-Windows%20x64-64748b" alt="Windows x64">
   <img src="https://img.shields.io/badge/install-portable-64748b" alt="Portable application">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT license"></a>
 </p>
 
-[**Download for Windows**](https://github.com/mariojacob/codextracker/releases/latest) · [Provider setup](docs/providers.md) · [What's new in 2.4.4](docs/releases/v2.4.4.md)
+[**Download for Windows**](https://github.com/mariojacob/codextracker/releases/latest) · [Provider setup](docs/providers.md) · [What's new in 2.5.0](docs/releases/v2.5.0.md)
 
-![CodexTracker 2.4.4: next banked reset budget, Antigravity quotas and a separate API balance](docs/images/v2.4.4-dashboard.png)
+![CodexTracker 2.5.0 with a two-column dashboard, weekly and five-hour quota bars, reset markers, and API balances](docs/images/v2.5.0-layout.png)
 
-*CodexTracker 2.4.4 with dummy data. Dashboard panels show separate example configurations.*
+*The two-column dashboard in Medium view with sample data.*
 
 ## Features
 
 | Plan your usage | Understand your history | Choose your stack |
 | --- | --- | --- |
 | Used **and** remaining quota, reset times, seven budget-day segments and an even-pace marker. | Current/previous day and 7-/30-day views, with observed consumption and visible data gaps. | Enable or disable each module in Settings, including ChatGPT / Codex. |
-| Banked resets sorted by expiry, with 72-hour and 24-hour highlights and expiry markers on the weekly bar. | Separate provider, region, model quota and currency selectors. | Reorder modules with drag-and-drop or up/down arrows; your layout is saved automatically. |
+| Banked resets sorted by expiry, with 72-hour and 24-hour highlights and expiry markers on the weekly bar. | Separate provider, region, model quota and currency selectors. | Choose a vertical list, a horizontal row or a grid, with full, medium and compact views. |
 | Unused daily allowance carries forward within the weekly window. | Balance decreases, increases and vendor-reported cost trends retain their meaning. | English/German UI, local history and Windows Credential Manager storage. |
 
 CodexTracker does not estimate token counts or API costs. It displays balances and expenses only when the provider reports them.
@@ -35,7 +35,7 @@ CodexTracker does not estimate token counts or API costs. It displays balances a
 
 Open **Settings → Providers & modules** to configure each service. Additional providers are off by default; Codex remains enabled for compatibility. Disabling a module stops its polling while preserving its saved login and history. Some integrations require a specific plan key, session cookie, OAuth login, management key or organization Admin key. See the [setup guide and compatibility notes](docs/providers.md).
 
-Reorder dashboard modules using the drag handle or the up/down arrows in each module header. The order is saved automatically and retained when modules are disabled and enabled again.
+Use the header buttons to choose a vertical list, a scrollable horizontal row or a grid with two to four columns. In the grid, drag a module into an empty cell or onto another module to swap their positions. To move it with the keyboard, focus its grip, press Enter, choose a cell with the arrow keys and press Enter again. **Compact** shows the main quota and the five-hour quota when available, while **Medium** adds reset times, budget and account totals. Use **Details** to open the full view of a card. Your layout and detail level are saved automatically.
 
 Use **Set reset** inside a module to save a manual reset date and time in your local timezone. Enter a one-time deadline; the main quota is selected automatically. Then choose **Display → Manual reset** to align its pace marker and daily budget with that deadline. The purple marker identifies the manual reset; in automatic mode it appears on the provider's time scale when the deadline falls within that window. You can edit or remove the deadline at any time. Saved dates and display choices survive a restart. Expired deadlines return to the automatic display until updated.
 
@@ -47,22 +47,28 @@ Manual reset dates are planning aids and do not redeem a reset credit or change 
 
 Select a module and an individual quota to compare observed consumption. Weekly budget days follow the reset time; other quota windows and API trends use local calendar days. Missing measurements are shown as gaps rather than zero consumption. New modules start collecting their own history when enabled.
 
-![Per-module quota statistics with 7-day and 30-day views and visible missing coverage](docs/images/v2.4.4-statistics.png)
+![Per-module quota statistics with 7-day and 30-day views and visible missing coverage](docs/images/v2.5.0-statistics.png)
 
 <details>
-<summary><strong>More screenshots: API balances and module settings</strong></summary>
+<summary><strong>More screenshots</strong></summary>
+
+### Full dashboard
+
+The full view shows detailed budgets, banked resets and module actions. The panels below show two separate configurations.
+
+![Full dashboard with the next banked reset budget, Antigravity quotas and DeepSeek balances](docs/images/v2.5.0-dashboard.png)
 
 ### API balances & reported spend
 
 Balances, observed changes and reported costs remain separate. A balance decrease is not treated as a verified expense, and rolling cost reports are never added together.
 
-![DeepSeek API balance history, observed decreases and increases, and a daily balance chart](docs/images/v2.4.4-api-history.png)
+![DeepSeek API balance history, observed decreases and increases, and a daily balance chart](docs/images/v2.5.0-api-history.png)
 
 ### Enable only what you use
 
 Each provider has its own switch and setup instructions. Credentials stay in Windows Credential Manager; regional accounts use separate entries.
 
-![Module selection in Settings, cropped to the subscription and API provider switches](docs/images/v2.4.4-settings.png)
+![Module selection in Settings, cropped to the subscription and API provider switches](docs/images/v2.5.0-settings.png)
 
 </details>
 
@@ -127,7 +133,7 @@ Node.js 22.12 or newer and npm are required.
 npm ci
 npm run type-check
 npm test
-npm run build
+npm run test:dashboard
 npm run package:portable
 ```
 
@@ -140,9 +146,9 @@ The project supports only Windows x64 packaging. The native Windows Credential M
 
 ### Reproduce the README screenshots
 
-After `npm run build`, run `npm run screenshots` to capture all four images into `docs/images/`. The dashboard includes the next-banked-reset display; the settings image focuses on module selection. Screenshots show the actual interface without promotional headings or explanatory panels.
+After `npm run build`, run `npm run screenshots` to capture the five README images into `docs/images/`. The layout preview shows the Medium grid, the full dashboard includes the next-banked-reset display, and the settings image focuses on module selection.
 
-For an interactive preview, run `node scripts/screenshots/preview.cjs` and open `http://127.0.0.1:5181/showcase/dashboard`. Other scenes are `/showcase/statistics`, `/showcase/api` and `/showcase/settings`; open the gear menu in the settings scene. The preview binds to loopback, supplies only in-memory dummy data and never reads real credentials or settings. Screenshot scripts are excluded from the portable executable.
+For an interactive preview, run `node scripts/screenshots/preview.cjs` and open `http://127.0.0.1:5181/showcase/layout`. The other scenes are `/showcase/dashboard`, `/showcase/statistics`, `/showcase/api` and `/showcase/settings`. Open the gear menu in the settings scene. The preview binds to loopback and uses in-memory sample data. Screenshot scripts are excluded from the portable executable.
 
 ## Publishing releases
 

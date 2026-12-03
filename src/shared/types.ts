@@ -1,6 +1,6 @@
 // Shared types used by both main and renderer processes.
 import type { ProviderSettings } from './providers.js';
-import type { ModuleId } from './modules.js';
+import type { DashboardSettings, ModuleId } from './modules.js';
 import type { ManualReset } from './manual-reset.js';
 
 /** Notification rule. Mirrors settings.ts:NotificationRule (kept in sync). */
@@ -21,6 +21,7 @@ export interface Settings {
   providers: ProviderSettings[];
   /** Dashboard positions, retained when a module is disabled. */
   module_order: ModuleId[];
+  dashboard: DashboardSettings;
   manual_resets?: Partial<Record<ModuleId, ManualReset>>;
   /** Plan Codex usage until the earliest available banked reset expiry. */
   codex_banked_reset_budget?: boolean;

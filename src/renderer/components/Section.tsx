@@ -26,6 +26,7 @@ interface ExpiryMarker {
 
 interface Props {
   title: string;
+  className?: string;
   /** Optional right-aligned hint on the title row (e.g. an absolute counter). */
   hint?: ReactNode;
   /** 0..100 — when null/undefined the bar is omitted. */
@@ -50,6 +51,7 @@ interface Props {
 
 export function Section({
   title,
+  className,
   hint,
   pct,
   warn,
@@ -69,7 +71,7 @@ export function Section({
   const fillPct = pct == null ? null : Math.max(0, Math.min(100, pct));
 
   return (
-    <section className={`section${noDivider ? ' no-divider' : ''}`}>
+    <section className={`section${noDivider ? ' no-divider' : ''}${className ? ` ${className}` : ''}`}>
       <div className="section-head">
         <span className="section-title">{title}</span>
         {hint != null && <span className="section-head-hint">{hint}</span>}
@@ -84,7 +86,7 @@ export function Section({
               {(segmentEnds ?? Array(7).fill(0)).map((_, index) => <span key={index} className={index + 1 === currentDay ? 'current' : ''} />)}
             </div>}
           </div>
-          {timeMarker != null && <span className="time-marker" style={{ left: `${timeMarker}%` }}
+          {timeMarker != null && <span className="time-marker" style={{ left: `${timeMarker}%` }} role="img"
             title={markerLabel} aria-label={markerLabel} tabIndex={0} />}
           {manualMarker && <span className="manual-reset-marker" style={{ left: `${manualMarker.pct}%` }}
             role="img" title={manualMarker.label} aria-label={manualMarker.label} tabIndex={0} />}

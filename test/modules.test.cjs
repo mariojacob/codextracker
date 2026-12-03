@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MODULE_IDS, moduleOrder, moveModule } = require('../dist-main/shared/modules.js');
+const { DEFAULT_DASHBOARD, MAX_GRID_SLOTS, MODULE_IDS, moduleOrder, moveModule, moveGridModule } = require('../dist-main/shared/modules.js');
 const { validateSettings } = require('../dist-main/main/security.js');
 
 const settings = (order) => ({
@@ -30,5 +30,46 @@ test('moving visible modules works in both directions, across categories and pas
 test('invalid persisted module orders are rejected at the IPC boundary', () => {
   for (const order of [null, 'codex', {}, ['codex', 'codex'], ['unknown'], [1], ['__proto__']]) {
     assert.throws(() => validateSettings(settings(order)), /module order/);
+  }
+});
+
+test('the first grid follows the saved order and places only enabled modules', () => {
+  const first = validateSettings({
+    ...settings(['deepseek', 'codex', 'antigravity']),
+    providers: [{ id: 'deepseek', enabled: true }, { id: 'antigravity', enabled: false }],
+    dashboard: { ...DEFAULT_DASHBOARD, layout: 'grid' },
+  });
+  assert.deepEqual(first.dashboard.grid_slots, ['deepseek', 'codex']);
+
+  const disabled = validateSettings({ ...first, codex_enabled: false });
+  assert.deepEqual(disabled.dashboard.grid_slots, first.dashboard.grid_slots);
+  const reused = moveGridModule(disabled.dashboard.grid_slots, 'deepseek', 1);
+  assert.deepEqual(reused, ['codex', 'deepseek']);
+  const reenabled = validateSettings({
+    ...disabled, codex_enabled: true,
+    dashboard: { ...disabled.dashboard, grid_slots: reused },
+  });
+  assert.deepEqual(reenabled.dashboard.grid_slots, reused);
+});
+
+test('moving to a vacant cell leaves a gap; moving to an occupied cell swaps positions', () => {
+  const start = ['codex', 'antigravity', 'deepseek'];
+  const moved = moveGridModule(start, 'codex', 5);
+  assert.deepEqual(moved, [null, 'antigravity', 'deepseek', null, null, 'codex']);
+  assert.deepEqual(moveGridModule(moved, 'codex', 2), [null, 'antigravity', 'codex', null, null, 'deepseek']);
+  assert.deepEqual(moveGridModule(moved, 'codex', 0), start);
+  assert.strictEqual(moveGridModule(start, 'codex', 0), start);
+  assert.strictEqual(moveGridModule(start, 'codex', MAX_GRID_SLOTS), start);
+  assert.strictEqual(moveGridModule(start, 'codex', 0.5), start);
+});
+
+test('invalid dashboard modes, columns and grid slots are rejected', () => {
+  const invalid = [
+    { layout: 'other' }, { grid_columns: 1 }, { grid_columns: '2' }, { compact: 'true' }, { density: 'other' }, { density: null },
+    { grid_slots: ['codex', null, 'codex'] }, { grid_slots: ['unknown'] },
+    { grid_slots: Array(MAX_GRID_SLOTS + 1).fill(null) }, { grid_slots: Array(1) },
+  ];
+  for (const patch of invalid) {
+    assert.throws(() => validateSettings({ ...settings(), dashboard: { ...DEFAULT_DASHBOARD, ...patch } }), /dashboard/);
   }
 });

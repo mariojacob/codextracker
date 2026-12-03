@@ -11,7 +11,8 @@ const { statisticsReport } = require(path.join(root, 'dist-main/main/providers/s
 const { PROVIDERS } = require(path.join(root, 'dist-main/shared/providers.js'));
 
 const scenes = {
-  dashboard: [['Codex', '/index.html?view=codex', 400, 720], ['Providers', '/index.html?view=providers', 400, 720]],
+  layout: [['Dashboard grid', '/index.html?view=layout&sample=medium', 900, 418]],
+  dashboard: [['Codex', '/index.html?view=codex', 400, 750], ['Providers', '/index.html?view=providers', 400, 750]],
   statistics: [['Quota statistics', '/stats.html?view=statistics', 760, 650]],
   api: [['API balance history', '/stats.html?view=api', 760, 720]],
   settings: [['Settings', '/index.html?view=settings', 430, 1000]],
@@ -34,17 +35,26 @@ async function startPreview() {
   const reports = Object.fromEntries(entries);
   const mock = `
   const data=${JSON.stringify({ settings: fixtures.settings, codex: fixtures.codex, snapshots: fixtures.snapshots, reports })};
-  const view=new URLSearchParams(location.search).get('view');
-  let settings=structuredClone(data.settings), auth=true;
+  const query=new URLSearchParams(location.search), view=query.get('view');
+  let settings=structuredClone(data.settings), codex=structuredClone(data.codex), auth=true;
   if(view==='settings'){settings.codex_enabled=false;settings.providers=[];}
   else if(view==='codex'){settings.providers=[];settings.codex_banked_reset_budget=true;}
   else if(view==='providers'){settings.codex_enabled=false;settings.providers=settings.providers.filter(p=>['antigravity','deepseek'].includes(p.id));}
+  else if(view==='layout'){
+    const mediumSample=query.get('sample')==='medium';
+    const providerIds=mediumSample?['antigravity','deepseek','anthropic']:['antigravity','cursor','deepseek','anthropic'];
+    settings.providers=settings.providers.filter(p=>providerIds.includes(p.id));
+    codex.session_window_available=true;codex.session_pct_left=82;codex.session_reset_at=Date.now()+2.5*3600000;
+    if(mediumSample){
+      settings.dashboard={layout:'grid',grid_columns:2,grid_slots:['codex',...providerIds],density:'medium'};
+    }
+  }
   const events=new Set(), statsEvents=new Set();
   const snapshots=()=>data.snapshots.filter(s=>settings.providers.some(p=>p.id===s.id&&p.enabled));
   window.codexAPI={
    getSettings:async()=>structuredClone(settings),setSettings:async value=>{settings=structuredClone(value);events.forEach(cb=>cb(snapshots()));return{ok:true}},
    getAuthStatus:async()=>({authenticated:auth,email:'demo@example.test',plan:'Pro',source:'codex-cli',account_id:'demo',expires_in_seconds:3600}),
-   fetchUsage:async()=>structuredClone(data.codex),getHistory:async()=>[],onSnapshotUpdate:()=>()=>{},
+   fetchUsage:async()=>structuredClone(codex),getHistory:async()=>[],onSnapshotUpdate:()=>()=>{},
    getProviders:async()=>structuredClone(snapshots()),refreshProviders:async()=>structuredClone(snapshots()),
    getProviderConnections:async()=>settings.providers.map(p=>({id:p.id,region:p.region,configured:true})),
    onProvidersUpdate:cb=>{events.add(cb);return()=>events.delete(cb)},
@@ -77,4 +87,4 @@ async function startPreview() {
 
 exports.startPreview = startPreview;
 exports.scenes = scenes;
-if (require.main === module) startPreview().then(() => console.log('Screenshot preview: http://127.0.0.1:5181/showcase/dashboard')).catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) startPreview().then(() => console.log('Screenshot preview: http://127.0.0.1:5181/showcase/layout')).catch(error => { console.error(error); process.exitCode = 1; });

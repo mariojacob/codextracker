@@ -2,6 +2,7 @@ const day=86400000, minute=60000, week=7*day;
 exports.createFixtures = (providers) => {
   const now=Date.now(), reset=now+3.2*day, start=now-30*day;
   const settings={codex_enabled:true,refresh_seconds:60,history_days:30,language:'en',notifications:{enabled:false,rules:[]},
+    module_order:['codex', ...providers.map(p=>p.id)],dashboard:{layout:'vertical',grid_columns:2,grid_slots:[],density:'full'},
     providers:providers.map(p=>({id:p.id,enabled:true,region:p.id==='kimi'?'china':'global',team_id:''}))};
   const history={antigravity:[],deepseek:[],anthropic:[]}, codexHistory=[];
   const weights=[9,13,11,10,16,8,9];

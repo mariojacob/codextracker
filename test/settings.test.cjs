@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { loadSettings, saveSettings } = require('../dist-main/main/settings.js');
-const { moduleOrder, moveModule } = require('../dist-main/shared/modules.js');
+const { DEFAULT_DASHBOARD, moduleOrder, moveModule } = require('../dist-main/shared/modules.js');
 
 test('loading legacy settings persists migration and preserves unrelated rules and preferences', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'codextracker-settings-test-'));
@@ -26,6 +26,7 @@ test('loading legacy settings persists migration and preserves unrelated rules a
     assert.equal(loaded.language, 'de');
     assert.equal(loaded.codex_enabled, true, 'existing installations keep Codex enabled');
     assert.deepEqual(loaded.module_order, moduleOrder());
+    assert.deepEqual(loaded.dashboard, DEFAULT_DASHBOARD);
     assert.equal(loaded.refresh_seconds, 120);
     assert.equal(loaded.notifications.enabled, false);
     assert.deepEqual(loaded.notifications.rules, [legacy.notifications.rules[0]]);
@@ -45,6 +46,21 @@ test('loading legacy settings persists migration and preserves unrelated rules a
     assert.deepEqual(await loadSettings(), banked, 'banked display and saved manual deadline survive a restart');
     await saveSettings({ ...banked, codex_banked_reset_budget: false });
     assert.equal((await loadSettings()).codex_banked_reset_budget, false, 'switching back to the automatic or manual display persists');
+    const appearance = { layout: 'grid', grid_columns: 4, grid_slots: [null, 'antigravity', null, 'codex'] };
+    for (const [compact, density] of [[false, 'full'], [true, 'compact']]) {
+      await fs.writeFile(file, JSON.stringify({ ...banked, dashboard: { ...appearance, compact } }));
+      assert.deepEqual((await loadSettings()).dashboard, { ...appearance, density });
+    }
+    for (const density of ['full', 'medium', 'compact']) {
+      const dashboard = { ...appearance, density };
+      await saveSettings({ ...banked, dashboard });
+      assert.deepEqual((await loadSettings()).dashboard, dashboard);
+    }
+    const horizontal = { ...appearance, density: 'medium', layout: 'horizontal', grid_columns: 3 };
+    await saveSettings({ ...banked, dashboard: horizontal });
+    const restored = await loadSettings();
+    assert.deepEqual(restored.dashboard, horizontal);
+    assert.deepEqual(restored.module_order, reordered.module_order);
   } finally {
     os.homedir = originalHome;
     await fs.unlink(file).catch(() => {});

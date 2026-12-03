@@ -1,7 +1,8 @@
 import type { Settings } from '../shared/types.js';
 import { PROVIDERS, PROVIDER_IDS, type ProviderId, type ProviderSettings } from '../shared/providers.js';
 import type { StatisticsSelection } from '../shared/provider-statistics.js';
-import { MODULE_IDS, moduleOrder, type ModuleId } from '../shared/modules.js';
+import { DEFAULT_DASHBOARD, GRID_COLUMNS, MAX_GRID_SLOTS, MODULE_DENSITIES, MODULE_IDS, MODULE_LAYOUTS, moduleOrder, withDashboardGrid,
+  type DashboardSettings, type GridColumns, type GridSlot, type ModuleDensity, type ModuleId, type ModuleLayout } from '../shared/modules.js';
 
 const ALLOWED_CARDS = new Set(['session', 'weekly', 'credits', 'resets']);
 
@@ -79,17 +80,36 @@ export function validateSettings(value: unknown): Settings {
     };
   });
 
-  return {
+  return withDashboardGrid({
     codex_enabled: codexEnabled,
     providers,
     module_order: moduleOrder(order as ModuleId[]),
+    dashboard: validateDashboard(input.dashboard),
     ...(input.manual_resets === undefined ? {} : { manual_resets: validateManualResets(input.manual_resets) }),
     ...(input.codex_banked_reset_budget === undefined ? {} : { codex_banked_reset_budget: input.codex_banked_reset_budget }),
     refresh_seconds: refresh,
     history_days: historyDays,
     language: input.language,
     notifications: { enabled: notificationInput.enabled, rules },
-  };
+  });
+}
+
+function validateDashboard(value: unknown): DashboardSettings {
+  if (value === undefined) return DEFAULT_DASHBOARD;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid dashboard settings.');
+  const { layout, grid_columns, grid_slots, compact, density: savedDensity } = value as Record<string, unknown>;
+  const density = savedDensity === undefined ? (compact === true ? 'compact' : 'full') : savedDensity;
+  if (!MODULE_LAYOUTS.includes(layout as ModuleLayout) || !GRID_COLUMNS.includes(grid_columns as GridColumns) ||
+      !MODULE_DENSITIES.includes(density as ModuleDensity) || (compact !== undefined && typeof compact !== 'boolean') ||
+      !Array.isArray(grid_slots) || grid_slots.length > MAX_GRID_SLOTS) {
+    throw new Error('Invalid dashboard settings.');
+  }
+  const slots = Array.from(grid_slots);
+  const occupied = slots.filter((id) => id !== null);
+  if (occupied.some((id) => !MODULE_IDS.includes(id as ModuleId)) || new Set(occupied).size !== occupied.length) {
+    throw new Error('Invalid dashboard grid slots.');
+  }
+  return { layout: layout as ModuleLayout, grid_columns: grid_columns as GridColumns, grid_slots: slots as GridSlot[], density: density as ModuleDensity };
 }
 
 function validateManualResets(value: unknown): NonNullable<Settings['manual_resets']> {

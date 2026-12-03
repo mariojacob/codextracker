@@ -1,8 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DAY_MS, WEEK_SECONDS, weeklyBudget, availableResetCredits, expiryUrgency, resetExpiryMarkers } = require('../dist-main/shared/quota.js');
+const { DAY_MS, FIVE_HOUR_SECONDS, WEEK_SECONDS, weeklyBudget, quotaElapsedPercent, availableResetCredits, expiryUrgency, resetExpiryMarkers } = require('../dist-main/shared/quota.js');
 const reset = Date.parse('2026-10-26T15:00:00Z');
 const start = reset - 7 * DAY_MS;
+
+test('time markers track the active 5-hour cycle and require a usable duration and reset', () => {
+  const sessionStart = reset - FIVE_HOUR_SECONDS * 1000;
+  assert.equal(quotaElapsedPercent(reset, FIVE_HOUR_SECONDS, sessionStart), 0);
+  assert.equal(quotaElapsedPercent(reset, FIVE_HOUR_SECONDS, sessionStart + 2.5 * 3600000), 50);
+  assert.equal(quotaElapsedPercent(reset, FIVE_HOUR_SECONDS, sessionStart - 1), undefined);
+  assert.equal(quotaElapsedPercent(reset, FIVE_HOUR_SECONDS, reset), undefined);
+  assert.equal(quotaElapsedPercent(null, FIVE_HOUR_SECONDS, sessionStart), undefined);
+  assert.equal(quotaElapsedPercent(reset, null, sessionStart), undefined);
+  assert.equal(quotaElapsedPercent(reset, 0, sessionStart), undefined);
+});
 
 test('weekly budget starts at day one and changes at every reset-anchored boundary', () => {
   for (let day = 1; day <= 7; day++) {

@@ -5,12 +5,13 @@ const path = require('node:path');
 const { version } = require('../package.json');
 
 app.whenReady().then(async () => {
-  const unpacked = path.resolve(__dirname, '../release/win-unpacked');
+  const output = path.resolve(__dirname, '..', process.argv[2] ?? 'release');
+  const unpacked = path.join(output, 'win-unpacked');
   for (const filename of ['icon.ico', 'icon.png']) {
     const image = nativeImage.createFromPath(path.join(unpacked, 'resources/assets', filename));
     if (image.isEmpty()) throw new Error(`Packaged icon could not be decoded: ${filename}`);
   }
-  for (const executable of [path.join(unpacked, 'CodexTracker.exe'), path.resolve(__dirname, `../release/CodexTracker-${version}.exe`)]) {
+  for (const executable of [path.join(unpacked, 'CodexTracker.exe'), path.join(output, `CodexTracker-${version}.exe`)]) {
     const shellIcon = await app.getFileIcon(executable, { size: 'large' });
     if (shellIcon.isEmpty()) throw new Error(`Windows could not extract the application icon: ${executable}`);
     const bitmap = shellIcon.toBitmap();

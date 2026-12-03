@@ -2,6 +2,16 @@ import type { ResetCreditEntry } from './types.js';
 
 export const DAY_MS = 86_400_000;
 export const WEEK_SECONDS = 604_800;
+export const FIVE_HOUR_SECONDS = 18_000;
+
+/** Elapsed fraction of a quota window with a known, active reset cycle. */
+export function quotaElapsedPercent(resetAt: number | null, windowSeconds: number | null, now: number): number | undefined {
+  if (resetAt === null || windowSeconds === null || !Number.isFinite(resetAt) || !Number.isFinite(now)) return undefined;
+  const duration = windowSeconds * 1000;
+  const remaining = resetAt - now;
+  if (!Number.isFinite(duration) || duration <= 0 || remaining <= 0 || remaining > duration) return undefined;
+  return (duration - remaining) / duration * 100;
+}
 
 export interface WeeklyBudget {
   day: number;

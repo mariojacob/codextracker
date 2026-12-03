@@ -9,7 +9,8 @@ const DISABLE = '0'.charCodeAt(0);
 const ENABLE = '1'.charCodeAt(0);
 
 const root = path.resolve(import.meta.dirname, '..');
-const unpacked = path.join(root, 'release', 'win-unpacked');
+const output = path.resolve(root, process.argv[2] ?? 'release');
+const unpacked = path.join(output, 'win-unpacked');
 const executable = path.join(unpacked, 'CodexTracker.exe');
 const nativeKeyring = path.join(
   unpacked,
@@ -44,7 +45,7 @@ console.log('Verified Windows shell icons outside app.asar.');
 
 const iconEnv = { ...process.env };
 delete iconEnv.ELECTRON_RUN_AS_NODE;
-const icons = spawnSync(electronPath, [path.join(root, 'scripts', 'verify-icons.cjs')], {
+const icons = spawnSync(electronPath, [path.join(root, 'scripts', 'verify-icons.cjs'), output], {
   env: iconEnv, encoding: 'utf8', timeout: 30_000, windowsHide: true,
 });
 if (icons.error || icons.status !== 0) throw new Error(`Icon verification failed: ${icons.error ?? icons.stderr}`);
