@@ -15,7 +15,7 @@ import { useProviders } from './hooks/useProviders.js';
 import { ProviderCards } from './components/ProviderCards.js';
 import { LocaleProvider, useLocale } from './i18n.js';
 import type { Settings } from '../shared/types.js';
-import { moveGridModule, moveModule, withDashboardGrid, type DashboardSettings, type ModuleId } from '../shared/modules.js';
+import { DEFAULT_MODULE_COLORS, moveGridModule, moveModule, withDashboardGrid, type DashboardSettings, type ModuleId } from '../shared/modules.js';
 import type { ManualReset } from '../shared/manual-reset.js';
 
 function statusClass(pct: number | null, snapshotError: string | null | undefined): 'ok' | 'warn' | 'err' {
@@ -35,6 +35,9 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dashboardError, setDashboardError] = useState(false);
+  const [fitting, setFitting] = useState(false);
+  const [fitError, setFitError] = useState(false);
+  const dashboardRef = useRef<HTMLElement>(null);
   const savePending = useRef(false);
 
   async function persistSettings(settings: Settings) {
@@ -103,6 +106,44 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
     await window.codexAPI.openStatsWindow();
   }
 
+  async function handleFitWindow() {
+    const main = dashboardRef.current;
+    if (!main || fitting) return;
+    setFitting(true);
+    setFitError(false);
+    try {
+      const list = main.querySelector('.module-list-grid, .module-list-horizontal');
+      let fitWidth = 1;
+      if (list?.childElementCount) {
+        list.classList.add('module-list-measure');
+        const { paddingLeft, paddingRight } = getComputedStyle(main);
+        fitWidth = Math.ceil(list.getBoundingClientRect().width + parseFloat(paddingLeft) + parseFloat(paddingRight));
+        list.classList.remove('module-list-measure');
+      }
+
+      const width = await window.codexAPI.fitWindow(fitWidth);
+      // The window resize reaches the renderer on a later frame.
+      await new Promise<void>((resolve) => {
+        const deadline = performance.now() + 400;
+        function waitForWidth() {
+          if (Math.abs(window.innerWidth - width) <= 1 || performance.now() >= deadline) resolve();
+          else requestAnimationFrame(waitForWidth);
+        }
+        requestAnimationFrame(waitForWidth);
+      });
+
+      const surroundingHeight = window.innerHeight - main.getBoundingClientRect().height;
+      main.classList.add('app-main-measure');
+      const fitHeight = Math.ceil(surroundingHeight + main.getBoundingClientRect().height);
+      main.classList.remove('app-main-measure');
+      await window.codexAPI.fitWindow(fitWidth, fitHeight);
+    } catch {
+      setFitError(true);
+    } finally {
+      setFitting(false);
+    }
+  }
+
   const isAuthed = auth?.authenticated ?? false;
   const updatedAt = [codexEnabled ? snapshot?.fetched_at : null, ...providers.snapshots.map((provider) => provider.fetched_at)]
     .filter((value): value is string => !!value).sort().at(-1);
@@ -116,6 +157,13 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
           onChange={handleLayoutChange} />
 
         <div className="app-header-actions">
+          <button className="icon-btn" type="button" onClick={() => void handleFitWindow()} disabled={fitting || saving}
+            title={t('app.fitWindow.tooltip')} aria-label={t('app.fitWindow.tooltip')}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 5h3V2m9 3h-3V2m3 9h-3v3m-9-3h3v3" />
+            </svg>
+          </button>
           <button className="icon-btn" onClick={() => void handleRefresh()} disabled={busy}
             title={t('app.refresh.tooltip')} aria-label={t('app.refresh.tooltip')}>{busy ? '⟳' : '↻'}</button>
 
@@ -144,14 +192,16 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
         </div>
       </header>
 
-      <main className="app-main">
+      <main className="app-main" ref={dashboardRef}>
         {dashboardError && <div className="error-banner" role="alert">{t('providers.error.settings')}</div>}
+        {fitError && <div className="error-banner" role="alert">{t('app.fitWindow.error')}</div>}
         <ProviderCards key={currentSettings.dashboard.density} snapshots={providers.snapshots} error={providers.error}
           manualResets={currentSettings.manual_resets} onManualReset={handleManualReset}
-          dashboard={currentSettings.dashboard} order={currentSettings.module_order}
+          dashboard={currentSettings.dashboard} colors={currentSettings.module_colors} order={currentSettings.module_order}
           onMove={handleMoveModule} onGridMove={handleGridMove} saving={saving || settingsOpen}
           codex={codexEnabled ? (controls, density, detailsId) =>
-          <section className="provider-card provider-codex">
+          <section className="provider-card provider-codex"
+            style={{ borderColor: currentSettings.module_colors?.codex ?? DEFAULT_MODULE_COLORS.codex }}>
             <div className="provider-card-head"><h3>ChatGPT / Codex</h3>
               {density === 'full' && (snapshot?.plan || auth?.plan) && <span className="header-plan">{snapshot?.plan || auth?.plan}</span>}
               {controls}

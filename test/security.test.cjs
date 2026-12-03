@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assertTrustedIpcSender, validateResetCreditId, validateSettings } = require('../dist-main/main/security.js');
+const { assertTrustedIpcSender, validateFitSize, validateResetCreditId, validateSettings } = require('../dist-main/main/security.js');
 const { DEFAULT_DASHBOARD, moduleOrder } = require('../dist-main/shared/modules.js');
 
 function validSettings() {
@@ -39,6 +39,23 @@ test('reset credit IDs must be bounded and present in the current snapshot', () 
   assert.equal(validateResetCreditId('known', ['known']), 'known');
   assert.throws(() => validateResetCreditId('unknown', ['known']), /Unknown/);
   assert.throws(() => validateResetCreditId('x'.repeat(257), ['x'.repeat(257)]), /Unknown/);
+});
+
+test('module colors accept known modules and six-digit hex values', () => {
+  assert.deepEqual(validateSettings({ ...validSettings(), module_colors: { codex: '#AB12CD', antigravity: '#123456' } }).module_colors,
+    { codex: '#ab12cd', antigravity: '#123456' });
+  for (const module_colors of [{ unknown: '#123456' }, { codex: 'red' }, { codex: '#01234567' }, []]) {
+    assert.throws(() => validateSettings({ ...validSettings(), module_colors }), /module color/);
+  }
+});
+
+test('window fit dimensions must be finite, positive integers', () => {
+  assert.deepEqual(validateFitSize(380, undefined), { width: 380, height: undefined });
+  assert.deepEqual(validateFitSize(980, 420), { width: 980, height: 420 });
+  for (const invalid of [0, -1, 200.5, Infinity, '380', 100001]) {
+    assert.throws(() => validateFitSize(invalid, undefined), /Window width/);
+    assert.throws(() => validateFitSize(380, invalid), /Window height/);
+  }
 });
 
 

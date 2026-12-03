@@ -5,17 +5,17 @@
 Monitor subscription quotas, plan your daily allowance, and follow API balances with a portable Windows app. Choose the modules you use: ChatGPT / Codex, Antigravity, Claude, Cursor, Grok, MiniMax, z.ai, Kimi and more.
 
 <p>
-  <img src="https://img.shields.io/badge/version-2.5.0-10a37f" alt="Version 2.5.0">
+  <img src="https://img.shields.io/badge/version-2.5.1-10a37f" alt="Version 2.5.1">
   <img src="https://img.shields.io/badge/platform-Windows%20x64-64748b" alt="Windows x64">
   <img src="https://img.shields.io/badge/install-portable-64748b" alt="Portable application">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT license"></a>
 </p>
 
-[**Download for Windows**](https://github.com/mariojacob/codextracker/releases/latest) · [Provider setup](docs/providers.md) · [What's new in 2.5.0](docs/releases/v2.5.0.md)
+[**Download for Windows**](https://github.com/mariojacob/codextracker/releases/latest) · [Provider setup](docs/providers.md) · [What's new in 2.5.1](docs/releases/v2.5.1.md)
 
-![CodexTracker 2.5.0 with a two-column dashboard, weekly and five-hour quota bars, reset markers, and API balances](docs/images/v2.5.0-layout.png)
+![CodexTracker 2.5.1 with colored borders around its dashboard modules, quota bars, reset markers, and API balances](docs/images/v2.5.1-layout.png)
 
-*The two-column dashboard in Medium view with sample data.*
+*The two-column dashboard in Medium view with sample data and a custom purple border for DeepSeek.*
 
 ## Features
 
@@ -37,6 +37,8 @@ Open **Settings → Providers & modules** to configure each service. Additional 
 
 Use the header buttons to choose a vertical list, a scrollable horizontal row or a grid with two to four columns. In the grid, drag a module into an empty cell or onto another module to swap their positions. To move it with the keyboard, focus its grip, press Enter, choose a cell with the arrow keys and press Enter again. **Compact** shows the main quota and the five-hour quota when available, while **Medium** adds reset times, budget and account totals. Use **Details** to open the full view of a card. Your layout and detail level are saved automatically.
 
+Each card has a colored border on all four sides. Set its color in **Settings → Providers & modules**. Use **Fit window to modules** next to Refresh to size the window to the current layout within the available screen space. CodexTracker restores its last size, position and maximized state when reopened.
+
 Use **Set reset** inside a module to save a manual reset date and time in your local timezone. Enter a one-time deadline; the main quota is selected automatically. Then choose **Display → Manual reset** to align its pace marker and daily budget with that deadline. The purple marker identifies the manual reset; in automatic mode it appears on the provider's time scale when the deadline falls within that window. You can edit or remove the deadline at any time. Saved dates and display choices survive a restart. Expired deadlines return to the automatic display until updated.
 
 Manual reset dates are planning aids and do not redeem a reset credit or change provider usage. Plans retain the reported cycle start when available; otherwise they distribute the remaining allowance from the time the plan was created. Editing an upcoming deadline preserves that starting point. Statistics continue to use the provider's reported reset windows.
@@ -47,7 +49,7 @@ Manual reset dates are planning aids and do not redeem a reset credit or change 
 
 Select a module and an individual quota to compare observed consumption. Weekly budget days follow the reset time; other quota windows and API trends use local calendar days. Missing measurements are shown as gaps rather than zero consumption. New modules start collecting their own history when enabled.
 
-![Per-module quota statistics with 7-day and 30-day views and visible missing coverage](docs/images/v2.5.0-statistics.png)
+![Per-module quota statistics with 7-day and 30-day views and visible missing coverage](docs/images/v2.5.1-statistics.png)
 
 <details>
 <summary><strong>More screenshots</strong></summary>
@@ -56,19 +58,19 @@ Select a module and an individual quota to compare observed consumption. Weekly 
 
 The full view shows detailed budgets, banked resets and module actions. The panels below show two separate configurations.
 
-![Full dashboard with the next banked reset budget, Antigravity quotas and DeepSeek balances](docs/images/v2.5.0-dashboard.png)
+![Full dashboard with colored module borders, the next banked reset budget, Antigravity quotas and DeepSeek balances](docs/images/v2.5.1-dashboard.png)
 
 ### API balances & reported spend
 
 Balances, observed changes and reported costs remain separate. A balance decrease is not treated as a verified expense, and rolling cost reports are never added together.
 
-![DeepSeek API balance history, observed decreases and increases, and a daily balance chart](docs/images/v2.5.0-api-history.png)
+![DeepSeek API balance history, observed decreases and increases, and a daily balance chart](docs/images/v2.5.1-api-history.png)
 
 ### Enable only what you use
 
-Each provider has its own switch and setup instructions. Credentials stay in Windows Credential Manager; regional accounts use separate entries.
+Each provider has its own switch, border color and setup instructions. Settings use two columns for providers when space permits. Credentials stay in Windows Credential Manager; regional accounts use separate entries.
 
-![Module selection in Settings, cropped to the subscription and API provider switches](docs/images/v2.5.0-settings.png)
+![Settings with provider switches and border color pickers beside the refresh, language and notification controls](docs/images/v2.5.1-settings.png)
 
 </details>
 
@@ -103,6 +105,8 @@ if ($actual -ne $expected.ToLowerInvariant()) { throw 'Checksum mismatch' }
 CodexTracker reads `%USERPROFILE%\.codex\auth.json` only when you explicitly select **Import from Codex CLI**. The imported refresh token is stored as service `CodexTracker`, account `codex-oauth-refresh-token`, in Windows Credential Manager. Access tokens and their expiration time exist only in application memory. The OpenID `id_token` is neither needed nor stored.
 
 Non-secret account metadata is stored in `%USERPROFILE%\.codex-tracker\config.json`. Settings and local history are stored in `settings.json` and `history.jsonl` in the same directory. History contains quota percentages (or null for missing windows), reset times, window durations, the polling interval, credit balances, reset-credit counts, a data version, and timestamps; it does not contain OAuth tokens.
+
+The saved window size, position and maximized state are stored in `%APPDATA%\codex-tracker\window-state.json`.
 
 The application connects to:
 
@@ -146,7 +150,7 @@ The project supports only Windows x64 packaging. The native Windows Credential M
 
 ### Reproduce the README screenshots
 
-After `npm run build`, run `npm run screenshots` to capture the five README images into `docs/images/`. The layout preview shows the Medium grid, the full dashboard includes the next-banked-reset display, and the settings image focuses on module selection.
+After `npm run build`, run `npm run screenshots` to capture the five README images into `docs/images/`. The layout preview shows the Medium grid, the full dashboard includes the next-banked-reset display, and the settings image shows the responsive dialog and module color pickers.
 
 For an interactive preview, run `node scripts/screenshots/preview.cjs` and open `http://127.0.0.1:5181/showcase/layout`. The other scenes are `/showcase/dashboard`, `/showcase/statistics`, `/showcase/api` and `/showcase/settings`. Open the gear menu in the settings scene. The preview binds to loopback and uses in-memory sample data. Screenshot scripts are excluded from the portable executable.
 

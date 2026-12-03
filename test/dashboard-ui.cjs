@@ -1,6 +1,12 @@
 const assert = require('node:assert/strict');
-const { app, BrowserWindow } = require('electron');
+const { once } = require('node:events');
+const { mkdtempSync, rmSync, rmdirSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { app, BrowserWindow, screen } = require('electron');
 const { startPreview } = require('../scripts/screenshots/preview.cjs');
+const { fitDashboardWindow } = require('../dist-main/main/window-fit.js');
+const { loadWindowState, restoreWindowBounds, trackWindowState } = require('../dist-main/main/window-state.js');
 
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.disableHardwareAcceleration();
@@ -193,12 +199,175 @@ async function verifyDashboard(window) {
   await waitFor("document.querySelectorAll('.provider-codex .quota-compact [role=progressbar]').length === 1");
   assert.equal(await evaluate("document.querySelectorAll('.provider-codex :is(.time-marker, .reset-expiry-marker, .manual-reset-marker)').length"), 0);
   console.log('Verified all three detail levels, quota markers and reset plans, missing readings, direct controls at narrow widths, grid moves and save failure recovery.');
+
+  await click('button[title="Settings"]');
+  await waitFor("!!document.querySelector('.settings-dialog:modal')");
+  const settingsLayout = `(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const dialog = rect('.settings-dialog');
+    const providers = rect('.provider-settings');
+    const preferences = rect('.settings-preferences');
+    const [first, second] = [...document.querySelectorAll('.provider-setting-card')].map(card => card.getBoundingClientRect());
+    const content = document.querySelector('.settings-content');
+    return {
+      fits: dialog.left >= 0 && dialog.right <= innerWidth && dialog.top >= 0 && dialog.bottom <= innerHeight
+        && content.scrollWidth === content.clientWidth,
+      preferencesBesideProviders: preferences.left >= providers.right,
+      cardsShareRow: first.top === second.top && first.right <= second.left,
+    };
+  })()`;
+  assert.deepEqual(await evaluate(settingsLayout), { fits: true, preferencesBesideProviders: true, cardsShareRow: true });
+
+  window.setContentSize(380, 500);
+  await waitFor('innerWidth === 380 && innerHeight === 500');
+  assert.deepEqual(await evaluate(settingsLayout), { fits: true, preferencesBesideProviders: false, cardsShareRow: false });
+  assert.ok(await evaluate(`(() => {
+    const content = document.querySelector('.settings-content');
+    const heading = document.querySelector('.settings-header');
+    const actions = document.querySelector('.settings-actions');
+    const top = heading.getBoundingClientRect().top;
+    const bottom = actions.getBoundingClientRect().bottom;
+    content.scrollTop = content.scrollHeight;
+    return content.scrollTop > 0 && heading.getBoundingClientRect().top === top
+      && actions.getBoundingClientRect().bottom === bottom
+      && document.querySelector('.settings-preferences').getBoundingClientRect().bottom < actions.getBoundingClientRect().top;
+  })()`));
+  assert.equal(await evaluate("document.querySelectorAll('.settings-dialog input[type=color]').length"), 12);
+  await evaluate(`{
+    const color = document.querySelector('input[aria-label="Border color for ChatGPT / Codex"]');
+    color.value = '#ff8844';
+    color.dispatchEvent(new Event('input', { bubbles: true }));
+  }`);
+  assert.equal(await evaluate('(async () => (await window.codexAPI.getSettings()).module_colors?.codex)()'), undefined);
+  await evaluate("document.querySelector('input[aria-label=\"Border color for ChatGPT / Codex\"]').dispatchEvent(new Event('change', { bubbles: true }))");
+  await waitFor("getComputedStyle(document.querySelector('.provider-codex')).borderRightColor === 'rgb(255, 136, 68)'");
+  assert.equal(await evaluate('(async () => (await window.codexAPI.getSettings()).module_colors.codex)()'), '#ff8844');
+  assert.ok(await evaluate(`(() => {
+    const style = getComputedStyle(document.querySelector('.provider-codex'));
+    return ['Top', 'Right', 'Bottom', 'Left'].every(side => style['border' + side + 'Color'] === 'rgb(255, 136, 68)' && style['border' + side + 'Width'] === '2px');
+  })()`));
+  await evaluate(`{
+    const language = document.querySelector('.settings-preferences select');
+    language.value = 'de';
+    language.dispatchEvent(new Event('change', { bubbles: true }));
+  }`);
+  await waitFor("document.querySelector('#settings-title')?.textContent === 'Einstellungen'");
+  await keyboard('Escape', 27);
+  await waitFor("!document.querySelector('.settings-dialog[open]')");
+  assert.equal(await evaluate('document.activeElement.title'), 'Einstellungen');
+  console.log('Verified responsive settings, saved module colors, uniform borders, language changes and focus restoration.');
+
+  await window.loadURL('http://127.0.0.1:5181/index.html?view=providers');
+  await waitFor("document.querySelectorAll('.provider-card').length === 2");
+  await evaluate(`window.codexAPI.fitWindow = (width, height) => new Promise(resolve => {
+    window.fitRequest = { width, height, resolve };
+  }); void 0`);
+  window.setMinimumSize(380, 150);
+
+  async function fit(width) {
+    window.setContentSize(1000, 660);
+    await waitFor('innerWidth === 1000 && innerHeight === 660');
+    await click('button[title="Fit window to modules"]');
+    await waitFor('window.fitRequest?.height === undefined && Boolean(window.fitRequest)');
+    assert.equal(await evaluate('window.fitRequest.width'), width);
+    const fittedWidth = fitDashboardWindow(window, width);
+    await evaluate(`{ const request = window.fitRequest; delete window.fitRequest; request.resolve(${fittedWidth}); }`);
+    await waitFor('Number.isInteger(window.fitRequest?.height)');
+    const height = await evaluate('window.fitRequest.height');
+    assert.ok(height < 660);
+    fitDashboardWindow(window, width, height);
+    await evaluate(`{ const request = window.fitRequest; delete window.fitRequest; request.resolve(${fittedWidth}); }`);
+    await waitFor(`innerWidth === ${fittedWidth} && innerHeight === ${height}`);
+    assert.ok(await evaluate(`(() => {
+      const main = document.querySelector('.app-main');
+      const end = document.querySelector('.module-list').getBoundingClientRect().bottom + parseFloat(getComputedStyle(main).paddingBottom);
+      return main.scrollWidth === main.clientWidth && main.scrollHeight === main.clientHeight
+        && Math.abs(main.getBoundingClientRect().bottom - end) < 1;
+    })()`));
+  }
+
+  await choose('Compact');
+  await waitFor(pressed('Compact'));
+  await fit(1);
+  await choose('Horizontal');
+  await waitFor(pressed('Horizontal'));
+  await fit(678);
+  await choose('Grid');
+  await waitFor(pressed('Grid'));
+  await choose('4');
+  await waitFor(pressed('4'));
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.module-list-grid')).gridTemplateColumns.split(' ').length"), 2);
+  await evaluate("document.querySelector('[data-grid-grip=antigravity]').focus()");
+  await keyboard('Enter', 13);
+  await keyboard('ArrowRight', 39);
+  await keyboard('ArrowRight', 39);
+  await keyboard('Enter', 13);
+  await waitFor(placement('antigravity', 2));
+  assert.ok(await evaluate("!document.querySelector('[data-grid-slot=\"0\"]')"));
+  await fit(678);
+  console.log('Verified fitted window dimensions without scrolling in vertical, horizontal and grid layouts.');
+}
+
+async function verifyWindowState() {
+  const directory = mkdtempSync(join(tmpdir(), 'codextracker-window-test-'));
+  const stateFile = join(directory, 'window-state.json');
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const bounds = { x: workArea.x + 70, y: workArea.y + 55, width: 520, height: 280 };
+  const options = { show: false, skipTaskbar: true, opacity: 0 };
+  const windows = [];
+
+  async function close(window) {
+    const closed = once(window, 'closed');
+    window.close();
+    await closed;
+  }
+
+  try {
+    assert.equal(loadWindowState(stateFile), undefined);
+    const original = new BrowserWindow(options);
+    windows.push(original);
+    trackWindowState(original, stateFile);
+    original.setBounds({ ...bounds, width: 600 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.deepEqual(loadWindowState(stateFile)?.bounds, { ...bounds, width: 600 });
+    original.setBounds(bounds);
+    await close(original);
+
+    const saved = loadWindowState(stateFile);
+    assert.deepEqual(saved?.bounds, bounds);
+    assert.equal(saved.maximized, false);
+    const restored = new BrowserWindow({ ...options, ...saved.bounds });
+    windows.push(restored);
+    restoreWindowBounds(restored, saved);
+    assert.deepEqual(restored.getBounds(), bounds);
+    trackWindowState(restored, stateFile);
+    restored.showInactive();
+    restored.maximize();
+    assert.equal(restored.isMaximized(), true);
+    await close(restored);
+    assert.deepEqual(loadWindowState(stateFile), { ...saved, maximized: true });
+
+    writeFileSync(stateFile, JSON.stringify({ bounds: { ...bounds, x: 99999, y: 99999 }, maximized: false }));
+    const recovered = loadWindowState(stateFile).bounds;
+    assert.ok(screen.getAllDisplays().some(({ workArea }) => recovered.x >= workArea.x && recovered.y >= workArea.y
+      && recovered.x + recovered.width <= workArea.x + workArea.width && recovered.y + recovered.height <= workArea.y + workArea.height));
+    writeFileSync(stateFile, 'invalid json');
+    assert.equal(loadWindowState(stateFile), undefined);
+    console.log('Verified persistent window size and position, immediate close, maximized state and recovery from missing monitors.');
+  } finally {
+    windows.filter(window => !window.isDestroyed()).forEach(window => window.destroy());
+    rmSync(stateFile, { force: true });
+    rmdirSync(directory);
+  }
 }
 
 app.whenReady().then(async () => {
   const server = await startPreview();
   const window = new BrowserWindow({ show: false, width: 900, height: 800, webPreferences: { backgroundThrottling: false } });
-  try { await verifyDashboard(window); }
+  try {
+    await verifyDashboard(window);
+    await verifyWindowState();
+  }
   finally {
     window.destroy();
     server.close();

@@ -23,6 +23,7 @@ const nativeKeyring = path.join(
 );
 
 await access(nativeKeyring);
+await access(path.join(unpacked, 'resources', 'app.asar.unpacked', 'node_modules', '@koromix', 'koffi-win32-x64', 'win32_x64', 'koffi.node'));
 await access(path.join(unpacked, 'resources', 'assets', 'icon.ico'));
 await access(path.join(unpacked, 'resources', 'assets', 'icon.png'));
 const fuses = await getCurrentFuseWire(executable);

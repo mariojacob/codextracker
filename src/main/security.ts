@@ -84,6 +84,7 @@ export function validateSettings(value: unknown): Settings {
     codex_enabled: codexEnabled,
     providers,
     module_order: moduleOrder(order as ModuleId[]),
+    ...(input.module_colors === undefined ? {} : { module_colors: validateModuleColors(input.module_colors) }),
     dashboard: validateDashboard(input.dashboard),
     ...(input.manual_resets === undefined ? {} : { manual_resets: validateManualResets(input.manual_resets) }),
     ...(input.codex_banked_reset_budget === undefined ? {} : { codex_banked_reset_budget: input.codex_banked_reset_budget }),
@@ -92,6 +93,25 @@ export function validateSettings(value: unknown): Settings {
     language: input.language,
     notifications: { enabled: notificationInput.enabled, rules },
   });
+}
+
+function validateModuleColors(value: unknown): NonNullable<Settings['module_colors']> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid module colors.');
+  const colors: NonNullable<Settings['module_colors']> = {};
+  for (const [id, color] of Object.entries(value)) {
+    if (!MODULE_IDS.includes(id as ModuleId) || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) {
+      throw new Error('Invalid module color.');
+    }
+    colors[id as ModuleId] = color.toLowerCase();
+  }
+  return colors;
+}
+
+export function validateFitSize(width: unknown, height: unknown) {
+  return {
+    width: boundedInteger(width, 1, 100000, 'Window width'),
+    height: height === undefined ? undefined : boundedInteger(height, 1, 100000, 'Window height'),
+  };
 }
 
 function validateDashboard(value: unknown): DashboardSettings {

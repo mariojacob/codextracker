@@ -12,10 +12,10 @@ const { PROVIDERS } = require(path.join(root, 'dist-main/shared/providers.js'));
 
 const scenes = {
   layout: [['Dashboard grid', '/index.html?view=layout&sample=medium', 900, 418]],
-  dashboard: [['Codex', '/index.html?view=codex', 400, 750], ['Providers', '/index.html?view=providers', 400, 750]],
+  dashboard: [['Codex', '/index.html?view=codex', 400, 770], ['Providers', '/index.html?view=providers', 400, 770]],
   statistics: [['Quota statistics', '/stats.html?view=statistics', 760, 650]],
   api: [['API balance history', '/stats.html?view=api', 760, 720]],
-  settings: [['Settings', '/index.html?view=settings', 430, 1000]],
+  settings: [['Settings', '/index.html?view=settings', 980, 720]],
 };
 
 function showcase(scene) {
@@ -37,7 +37,7 @@ async function startPreview() {
   const data=${JSON.stringify({ settings: fixtures.settings, codex: fixtures.codex, snapshots: fixtures.snapshots, reports })};
   const query=new URLSearchParams(location.search), view=query.get('view');
   let settings=structuredClone(data.settings), codex=structuredClone(data.codex), auth=true;
-  if(view==='settings'){settings.codex_enabled=false;settings.providers=[];}
+  if(view==='settings'){settings.codex_enabled=false;settings.providers=[];settings.module_colors={deepseek:'#a78bfa'};}
   else if(view==='codex'){settings.providers=[];settings.codex_banked_reset_budget=true;}
   else if(view==='providers'){settings.codex_enabled=false;settings.providers=settings.providers.filter(p=>['antigravity','deepseek'].includes(p.id));}
   else if(view==='layout'){
@@ -47,6 +47,7 @@ async function startPreview() {
     codex.session_window_available=true;codex.session_pct_left=82;codex.session_reset_at=Date.now()+2.5*3600000;
     if(mediumSample){
       settings.dashboard={layout:'grid',grid_columns:2,grid_slots:['codex',...providerIds],density:'medium'};
+      settings.module_colors={deepseek:'#a78bfa'};
     }
   }
   const events=new Set(), statsEvents=new Set();

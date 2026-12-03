@@ -2,7 +2,7 @@
  * Settings dialog: refresh interval, notification rules, language switcher.
  * The dashboard owns the saved settings and shares its save lock with this dialog.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Settings, NotificationRule, Language } from '../../shared/types.js';
 import { useLocale } from '../i18n.js';
 import { ProviderSettings } from './ProviderSettings.js';
@@ -34,14 +34,19 @@ export function SettingsDialog({
   onSave,
 }: Props) {
   const { t, locale, setLocale } = useLocale();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [saveError, setSaveError] = useState(false);
   const reloadConnections = providers.reloadConnections;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (open) dialog?.showModal();
+    else dialog?.close();
+  }, [open]);
 
   useEffect(() => { if (open) void reloadConnections(); }, [open, reloadConnections]);
 
   useEffect(() => { if (!open) setSaveError(false); }, [open]);
-
-  if (!open) return null;
 
   async function save(newSettings: Settings) {
     setSaveError(false);
@@ -109,110 +114,122 @@ export function SettingsDialog({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>{t('settings.title')}</h3>
-        {saveError && <p className="provider-error" role="alert">{t('providers.error.settings')}</p>}
+    <dialog
+      ref={dialogRef}
+      className="settings-dialog"
+      aria-labelledby="settings-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      {open && <>
+        <header className="settings-header">
+          <h3 id="settings-title">{t('settings.title')}</h3>
+        </header>
+        <div className="settings-content">
+          {saveError && <p className="provider-error" role="alert">{t('providers.error.settings')}</p>}
 
-        <fieldset className="settings-fields" disabled={saving}>
-          <ProviderSettings settings={settings} save={save} controls={providers}
-            codexAuthenticated={codexAuthenticated} onCodexRefresh={onCodexRefresh} onSignOut={onSignOut} />
+          <fieldset className="settings-fields" disabled={saving}>
+            <ProviderSettings settings={settings} save={save} controls={providers}
+              codexAuthenticated={codexAuthenticated} onCodexRefresh={onCodexRefresh} onSignOut={onSignOut} />
 
-          <div className="modal-section">
-            <h4>{t('settings.section.refresh')}</h4>
-            <div className="modal-row">
-              <label>{t('settings.intervalLabel')}</label>
-              <input
-                type="number"
-                min={10}
-                max={3600}
-                step={10}
-                value={settings.refresh_seconds}
-                onChange={(e) => setRefreshSeconds(parseInt(e.target.value, 10) || 60)}
-              />
-            </div>
-          </div>
+            <div className="settings-preferences">
+              <section className="settings-section">
+                <h4>{t('settings.section.refresh')}</h4>
+                <div className="settings-row">
+                  <label>{t('settings.intervalLabel')}</label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={3600}
+                    step={10}
+                    value={settings.refresh_seconds}
+                    onChange={(e) => setRefreshSeconds(parseInt(e.target.value, 10) || 60)}
+                  />
+                </div>
+              </section>
 
-          <div className="modal-section">
-            <h4>{t('settings.section.language')}</h4>
-            <div className="modal-row">
-              <label>{t('settings.section.language')}</label>
-              <select
-                value={settings.language ?? locale}
-                onChange={(e) => setLanguage(e.target.value as Language)}
-                style={{ width: 120 }}
-              >
-                <option value="en">{t('settings.language.en')}</option>
-                <option value="de">{t('settings.language.de')}</option>
-              </select>
-            </div>
-          </div>
+              <section className="settings-section">
+                <h4>{t('settings.section.language')}</h4>
+                <div className="settings-row">
+                  <label>{t('settings.section.language')}</label>
+                  <select
+                    value={settings.language ?? locale}
+                    onChange={(e) => setLanguage(e.target.value as Language)}
+                    style={{ width: 120 }}
+                  >
+                    <option value="en">{t('settings.language.en')}</option>
+                    <option value="de">{t('settings.language.de')}</option>
+                  </select>
+                </div>
+              </section>
 
-          <div className="modal-section">
-            <h4>{t('settings.section.notifications')}</h4>
-            <p className="provider-note">{t('providers.codexNotifications')}</p>
-            <div className="modal-row">
-              <label>{t('settings.notificationsEnabled')}</label>
-              <input
-                type="checkbox"
-                checked={settings.notifications.enabled}
-                onChange={(e) => setNotifEnabled(e.target.checked)}
-              />
-            </div>
+              <section className="settings-section">
+                <h4>{t('settings.section.notifications')}</h4>
+                <p className="provider-note">{t('providers.codexNotifications')}</p>
+                <div className="settings-row">
+                  <label>{t('settings.notificationsEnabled')}</label>
+                  <input
+                    type="checkbox"
+                    checked={settings.notifications.enabled}
+                    onChange={(e) => setNotifEnabled(e.target.checked)}
+                  />
+                </div>
 
-            {settings.notifications.rules.map((rule, idx) => (
-              <div key={rule.id} className="modal-row">
-                <input
-                  type="checkbox"
-                  checked={rule.enabled}
-                  onChange={(e) => updateRule(idx, { enabled: e.target.checked })}
-                />
-                <select
-                  value={rule.card}
-                  onChange={(e) => updateRule(idx, { card: e.target.value as NotificationRule['card'] })}
-                  style={{ width: 80 }}
-                >
-                  <option value="session">{t('settings.ruleCard.session')}</option>
-                  <option value="weekly">{t('settings.ruleCard.weekly')}</option>
-                  <option value="credits">{t('settings.ruleCard.credits')}</option>
-                  <option value="resets">{t('settings.ruleCard.resets')}</option>
-                </select>
-                <span style={{ color: 'var(--text-muted)' }}>&lt;</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={rule.threshold}
-                  onChange={(e) => updateRule(idx, { threshold: parseInt(e.target.value, 10) || 0 })}
-                  style={{ width: 60 }}
-                />
-                <span style={{ color: 'var(--text-muted)' }}>%</span>
-                <button className="btn-tiny" onClick={() => removeRule(idx)} style={{ marginLeft: 'auto' }}>
-                  ✕
+                {settings.notifications.rules.map((rule, idx) => (
+                  <div key={rule.id} className="settings-row">
+                    <input
+                      type="checkbox"
+                      checked={rule.enabled}
+                      onChange={(e) => updateRule(idx, { enabled: e.target.checked })}
+                    />
+                    <select
+                      value={rule.card}
+                      onChange={(e) => updateRule(idx, { card: e.target.value as NotificationRule['card'] })}
+                      style={{ width: 80 }}
+                    >
+                      <option value="session">{t('settings.ruleCard.session')}</option>
+                      <option value="weekly">{t('settings.ruleCard.weekly')}</option>
+                      <option value="credits">{t('settings.ruleCard.credits')}</option>
+                      <option value="resets">{t('settings.ruleCard.resets')}</option>
+                    </select>
+                    <span style={{ color: 'var(--text-muted)' }}>&lt;</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={rule.threshold}
+                      onChange={(e) => updateRule(idx, { threshold: parseInt(e.target.value, 10) || 0 })}
+                      style={{ width: 60 }}
+                    />
+                    <span style={{ color: 'var(--text-muted)' }}>%</span>
+                    <button className="btn-tiny" onClick={() => removeRule(idx)} style={{ marginLeft: 'auto' }}>
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                <button className="btn btn-secondary" onClick={addRule}>
+                  {t('settings.addRule')}
                 </button>
-              </div>
-            ))}
-            <button className="btn btn-secondary" onClick={addRule} style={{ width: 'auto', marginTop: 4 }}>
-              {t('settings.addRule')}
-            </button>
-          </div>
-
-        </fieldset>
-        <div className="modal-actions">
-          <button className="btn btn-secondary" disabled={saving} onClick={onClose} style={{ width: 'auto' }}>
-            {t('settings.close')}
-          </button>
-          <button className="btn btn-danger" disabled={saving} onClick={onQuit} style={{ width: 'auto' }}>
-            {t('settings.quit')}
-          </button>
+              </section>
+            </div>
+          </fieldset>
         </div>
 
-        {saving && (
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', marginTop: 8 }}>
-            {t('settings.saving')}
-          </div>
-        )}
-      </div>
-    </div>
+        <footer className="settings-actions">
+          {saving && <span className="settings-saving" role="status">{t('settings.saving')}</span>}
+          <button className="btn btn-secondary" disabled={saving} onClick={onClose}>
+            {t('settings.close')}
+          </button>
+          <button className="btn btn-danger" disabled={saving} onClick={onQuit}>
+            {t('settings.quit')}
+          </button>
+        </footer>
+      </>}
+    </dialog>
   );
 }

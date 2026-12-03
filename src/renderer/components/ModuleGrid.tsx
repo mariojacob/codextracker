@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { MAX_GRID_SLOTS, type GridColumns, type GridSlot, type ModuleId } from '../../shared/modules.js';
 import { useLocale } from '../i18n.js';
 
@@ -23,7 +23,8 @@ export function ModuleGrid({ columns, slots, visible, saving, getName, renderCar
   const restoreFocus = useRef<ModuleId | null>(null);
   const active = move && !saving && visible.includes(move.source) ? move : null;
   const visibleSlots = slots.map((id) => id !== null && visible.includes(id) ? id : null);
-  const last = visibleSlots.reduce((index, id, current) => id === null ? index : current, -1);
+  const occupiedSlots = visibleSlots.flatMap((id, index) => id === null ? [] : [index]);
+  const last = occupiedSlots.at(-1) ?? -1;
   const end = Math.min(MAX_GRID_SLOTS, (Math.ceil((last + 1) / columns) + (active ? 1 : 0)) * columns);
 
   useLayoutEffect(() => {
@@ -75,10 +76,20 @@ export function ModuleGrid({ columns, slots, visible, saving, getName, renderCar
 
   if (last < 0) return null;
 
+  // Keep the saved slot indices and internal gaps while hiding unused outer tracks.
+  const occupiedColumns = occupiedSlots.map((index) => index % columns);
+  const firstColumn = active ? 0 : Math.min(...occupiedColumns);
+  const lastColumn = active ? columns - 1 : Math.max(...occupiedColumns);
+  const firstSlot = active ? 0 : Math.floor(occupiedSlots[0] / columns) * columns;
+
   return (
     <>
-      <div className="module-list module-list-grid" data-columns={columns} ref={grid}>
-        {Array.from({ length: end }, (_, index) => {
+      <div className="module-list module-list-grid" data-columns={columns} ref={grid}
+        style={{ '--columns': lastColumn - firstColumn + 1 } as CSSProperties}>
+        {Array.from({ length: end - firstSlot }, (_, offset) => {
+          const index = firstSlot + offset;
+          const column = index % columns;
+          if (column < firstColumn || column > lastColumn) return null;
           const id = visibleSlots[index] ?? null;
           const targeted = active?.target === index;
           const className = [

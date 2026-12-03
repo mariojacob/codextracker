@@ -59,13 +59,22 @@ app.whenReady().then(async () => {
       if (scene === 'dashboard') await checkModes(window);
       if (scene === 'settings') {
         await window.webContents.executeJavaScript(`document.querySelector('iframe').contentDocument.querySelector('button[title="Settings"]').click()`);
-        await waitFor(window, `!!document.querySelector('iframe').contentDocument.querySelector('.modal')`);
+        await waitFor(window, `!!document.querySelector('iframe').contentDocument.querySelector('.settings-dialog[open]')`);
       }
       const size = await window.webContents.executeJavaScript(`({width:document.querySelector('.stage').offsetWidth,height:document.querySelector('.stage').offsetHeight})`);
       window.setContentSize(size.width, size.height);
       await window.webContents.executeJavaScript(`Promise.all(Array.from(document.querySelectorAll('iframe')).map(frame=>frame.contentDocument.fonts.ready)).then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))`);
-      // Focus the settings image on module selection, without unrelated controls below it.
-      const crop = scene === 'settings' ? await window.webContents.executeJavaScript(`(()=>{const frame=document.querySelector('iframe');const origin=frame.getBoundingClientRect();const modal=frame.contentDocument.querySelector('.modal');const box=modal.getBoundingClientRect();const panel=modal.querySelector('.provider-settings').getBoundingClientRect();return {x:Math.floor(origin.x+box.x),y:Math.floor(origin.y+box.y),width:modal.clientWidth,height:Math.ceil(panel.bottom-box.top+12)};})()`) : undefined;
+      // Capture the complete settings dialog without the dashboard behind it.
+      const crop = scene === 'settings' ? await window.webContents.executeJavaScript(`(() => {
+        const frame = document.querySelector('iframe');
+        const origin = frame.getBoundingClientRect();
+        const dialog = frame.contentDocument.querySelector('.settings-dialog[open]');
+        const box = dialog.getBoundingClientRect();
+        return {
+          x: Math.floor(origin.x + box.x), y: Math.floor(origin.y + box.y),
+          width: Math.ceil(box.width), height: Math.ceil(box.height),
+        };
+      })()`) : undefined;
       const screenshot = await window.webContents.capturePage(crop);
       const filename = path.resolve(__dirname, '../../docs/images', `v${version}-${scene === 'api' ? 'api-history' : scene}.png`);
       await fs.writeFile(filename, screenshot.toPNG());

@@ -29,6 +29,7 @@ const IPC = {
   STATS_GET: 'stats:get',
   WINDOW_OPEN_STATS: 'window:open-stats',
   WINDOW_MINIMIZE: 'window:minimize',
+  WINDOW_FIT: 'window:fit',
   WINDOW_QUIT: 'window:quit',
   PROVIDERS_GET: 'providers:get',
   PROVIDERS_REFRESH: 'providers:refresh',
@@ -84,6 +85,7 @@ const api = {
 
   // ---- Window controls ----
   minimizeWindow: (): Promise<void> => ipcRenderer.invoke(IPC.WINDOW_MINIMIZE),
+  fitWindow: (width: number, height?: number): Promise<number> => ipcRenderer.invoke(IPC.WINDOW_FIT, width, height),
   quit: (): Promise<void> => ipcRenderer.invoke(IPC.WINDOW_QUIT),
   openStatsWindow: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(IPC.WINDOW_OPEN_STATS),
 

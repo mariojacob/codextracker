@@ -3,6 +3,20 @@ import type { Settings } from './types.js';
 
 export type ModuleId = 'codex' | ProviderId;
 export const MODULE_IDS: readonly ModuleId[] = ['codex', ...PROVIDER_IDS];
+export const DEFAULT_MODULE_COLORS: Readonly<Record<ModuleId, string>> = {
+  codex: '#10a37f',
+  antigravity: '#60a5fa',
+  claude: '#d89c79',
+  cursor: '#a1a1aa',
+  grok: '#a1a1aa',
+  minimax: '#a78bfa',
+  zai: '#a78bfa',
+  kimi: '#a78bfa',
+  deepseek: '#60a5fa',
+  moonshot: '#a78bfa',
+  xai: '#a1a1aa',
+  anthropic: '#d89c79',
+};
 
 export const MODULE_LAYOUTS = ['vertical', 'horizontal', 'grid'] as const;
 export const MODULE_DENSITIES = ['full', 'medium', 'compact'] as const;

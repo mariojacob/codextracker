@@ -6,7 +6,7 @@ import { manualResetWindow, type ManualReset, type ResetWindow } from '../../sha
 import { FIVE_HOUR_SECONDS, WEEK_SECONDS } from '../../shared/quota.js';
 import type { Settings } from '../../shared/types.js';
 import { useId, useState, type ReactNode } from 'react';
-import { moduleOrder, type DashboardSettings, type ModuleDensity, type ModuleId } from '../../shared/modules.js';
+import { DEFAULT_MODULE_COLORS, moduleOrder, type DashboardSettings, type ModuleDensity, type ModuleId } from '../../shared/modules.js';
 import { CompactMetric } from './CompactMetric.js';
 import { ModuleGrid } from './ModuleGrid.js';
 
@@ -15,6 +15,7 @@ interface Props {
   error: boolean;
   codex?: ((controls: ReactNode, density: ModuleDensity, detailsId: string) => ReactNode) | null;
   dashboard: DashboardSettings;
+  colors: Settings['module_colors'];
   order: ModuleId[];
   onMove: (source: ModuleId, target: ModuleId) => Promise<void>;
   onGridMove: (source: ModuleId, target: number) => void;
@@ -26,7 +27,7 @@ interface Props {
 const moduleName = (id: ModuleId) => id === 'codex' ? 'ChatGPT / Codex' : PROVIDERS.find((provider) => provider.id === id)!.name;
 const category = (id: ModuleId) => id === 'codex' ? 'subscription' : PROVIDERS.find((provider) => provider.id === id)!.category;
 
-export function ProviderCards({ snapshots, error, codex, dashboard, order, onMove, onGridMove, saving, manualResets, onManualReset }: Props) {
+export function ProviderCards({ snapshots, error, codex, dashboard, colors, order, onMove, onGridMove, saving, manualResets, onManualReset }: Props) {
   const { t } = useLocale();
   const detailsPrefix = useId();
   const [expansions, setExpansions] = useState<ReadonlySet<ModuleId>>(new Set());
@@ -57,7 +58,8 @@ export function ProviderCards({ snapshots, error, codex, dashboard, order, onMov
     </div>;
     const density = expanded ? 'full' : dashboard.density;
     return id === 'codex' ? codex?.(controls, density, detailsId)
-      : <ProviderCard snapshot={byId.get(id)!} controls={controls} density={density} detailsId={detailsId}
+      : <ProviderCard snapshot={byId.get(id)!} borderColor={colors?.[id] ?? DEFAULT_MODULE_COLORS[id]}
+        controls={controls} density={density} detailsId={detailsId}
         manualReset={manualResets?.[id]} onManualReset={(value) => onManualReset(id, value)} saving={saving} />;
   }
   return <>
@@ -119,8 +121,8 @@ function compactWindows(windows: ResetWindow[]): ResetWindow[] {
   return session ? [main, session] : [main];
 }
 
-function ProviderCard({ snapshot, controls, density, detailsId, manualReset, onManualReset, saving }: {
-  snapshot: ProviderSnapshot; controls: ReactNode; density: ModuleDensity; detailsId: string; manualReset?: ManualReset; onManualReset: SaveManualReset; saving: boolean;
+function ProviderCard({ snapshot, borderColor, controls, density, detailsId, manualReset, onManualReset, saving }: {
+  snapshot: ProviderSnapshot; borderColor: string; controls: ReactNode; density: ModuleDensity; detailsId: string; manualReset?: ManualReset; onManualReset: SaveManualReset; saving: boolean;
 }) {
   const { t, locale } = useLocale();
   const definition = PROVIDERS.find((provider) => provider.id === snapshot.id)!;
@@ -141,7 +143,8 @@ function ProviderCard({ snapshot, controls, density, detailsId, manualReset, onM
     ?? snapshot.amounts[0];
   const summaryAmounts = density === 'medium' ? snapshot.amounts
     : density === 'compact' && !shownWindows.length && mainAmount ? [mainAmount] : [];
-  return <section className={`provider-card provider-${snapshot.id}${snapshot.state === 'error' ? ' provider-stale' : ''}`}>
+  return <section className={`provider-card provider-${snapshot.id}${snapshot.state === 'error' ? ' provider-stale' : ''}`}
+    style={{ borderColor }}>
     <div className="provider-card-head"><h3>{definition.name}</h3>{full && snapshot.plan && <span className="header-plan">{snapshot.plan}</span>}{controls}</div>
     {snapshot.state === 'loading' && <p className="provider-note" role="status">{t('providers.loading')}</p>}
     {snapshot.error && <p className="provider-error" role="status">{t(`providers.error.${snapshot.error}`)}</p>}

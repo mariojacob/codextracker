@@ -22,11 +22,13 @@ import { loadSettings, saveSettings, Settings } from './settings.js';
 import { showNotification } from './notifications.js';
 import { createTray, destroyTray, updateTrayMenu } from './tray.js';
 import { IPC } from '../shared/types.js';
-import { assertTrustedIpcSender, validateProviderId, validateResetCreditId, validateSettings, validateStatisticsSelection } from './security.js';
+import { assertTrustedIpcSender, validateFitSize, validateProviderId, validateResetCreditId, validateSettings, validateStatisticsSelection } from './security.js';
 import { ProviderService } from './providers/service.js';
 import { ProviderFetchError } from './providers/errors.js';
 import { PROVIDERS, type ProviderId, type ProviderRegion } from '../shared/providers.js';
 import { APP_ID, prepareWindowIdentity, setWindowIdentity, windowIcon } from './window-identity.js';
+import { fitDashboardWindow } from './window-fit.js';
+import { loadWindowState, restoreWindowBounds, trackWindowState } from './window-state.js';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_NAME: string;
@@ -55,11 +57,14 @@ function hardenWebContents(contents: WebContents): void {
 
 async function createMainWindow(): Promise<BrowserWindow> {
   const icon = windowIcon();
+  const windowStateFile = path.join(app.getPath('userData'), 'window-state.json');
+  const windowState = loadWindowState(windowStateFile);
   const win = new BrowserWindow({
     width: 460,
     height: 680,
+    ...windowState?.bounds,
     minWidth: 380,
-    minHeight: 540,
+    minHeight: 150,
     title: 'CodexTracker',
     backgroundColor: '#0f0f10',
     autoHideMenuBar: true,
@@ -80,7 +85,11 @@ async function createMainWindow(): Promise<BrowserWindow> {
   win.on('show', () => setWindowIdentity(win));
 
   win.once('ready-to-show', () => {
+    if (windowState) restoreWindowBounds(win, windowState);
+    trackWindowState(win, windowStateFile);
+    if (windowState?.maximized) win.maximize();
     win.show();
+    if (windowState?.pixels && !windowState.maximized) restoreWindowBounds(win, windowState);
   });
 
   if (process.env.NODE_ENV === 'development' && MAIN_WINDOW_VITE_DEV_SERVER_URL) {
@@ -268,6 +277,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC.WINDOW_MINIMIZE, (event) => {
     trusted(event);
     mainWindow?.minimize();
+  });
+
+  ipcMain.handle(IPC.WINDOW_FIT, (event, rawWidth: unknown, rawHeight: unknown) => {
+    assertTrustedIpcSender(event, [mainWindow]);
+    const { width, height } = validateFitSize(rawWidth, rawHeight);
+    return fitDashboardWindow(mainWindow!, width, height);
   });
 
   ipcMain.handle(IPC.WINDOW_QUIT, (event) => {

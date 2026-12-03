@@ -21,6 +21,7 @@ export interface Settings {
   providers: ProviderSettings[];
   /** Dashboard positions, retained when a module is disabled. */
   module_order: ModuleId[];
+  module_colors?: Partial<Record<ModuleId, string>>;
   dashboard: DashboardSettings;
   manual_resets?: Partial<Record<ModuleId, ManualReset>>;
   /** Plan Codex usage until the earliest available banked reset expiry. */
@@ -195,6 +196,7 @@ export const IPC = {
   STATS_GET: 'stats:get',
   WINDOW_OPEN_STATS: 'window:open-stats',
   WINDOW_MINIMIZE: 'window:minimize',
+  WINDOW_FIT: 'window:fit',
   WINDOW_QUIT: 'window:quit',
   APP_PING: 'app:ping',
   PROVIDERS_GET: 'providers:get',
