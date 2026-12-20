@@ -5,15 +5,17 @@
 Monitor subscription quotas, plan your daily allowance, and follow API balances with a portable Windows app. Choose the modules you use: ChatGPT / Codex, Antigravity, Claude, Cursor, Grok, MiniMax, z.ai, Kimi and more.
 
 <p>
-  <img src="https://img.shields.io/badge/version-2.5.1-10a37f" alt="Version 2.5.1">
+  <img src="https://img.shields.io/badge/version-2.5.2-10a37f" alt="Version 2.5.2">
   <img src="https://img.shields.io/badge/platform-Windows%20x64-64748b" alt="Windows x64">
   <img src="https://img.shields.io/badge/install-portable-64748b" alt="Portable application">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT license"></a>
 </p>
 
-[**Download for Windows**](https://github.com/mariojacob/codextracker/releases/latest) · [Provider setup](docs/providers.md) · [What's new in 2.5.1](docs/releases/v2.5.1.md)
+[**Download for Windows x64**](https://github.com/mariojacob/codextracker/releases/download/v2.5.2/CodexTracker-2.5.2.exe) · [SHA-256](https://github.com/mariojacob/codextracker/releases/download/v2.5.2/CodexTracker-2.5.2.exe.sha256) · [Release notes](https://github.com/mariojacob/codextracker/releases/tag/v2.5.2) · [Provider setup](docs/providers.md)
 
-![CodexTracker 2.5.1 with colored borders around its dashboard modules, quota bars, reset markers, and API balances](docs/images/v2.5.1-layout.png)
+**New in 2.5.2** — Antigravity now refreshes in the background without opening a terminal window. CodexTracker runs `agy usage --json` directly and keeps your existing refresh interval. You can close the Antigravity desktop app.
+
+![CodexTracker 2.5.2 with colored borders around its dashboard modules, quota bars, reset markers, and API balances](docs/images/v2.5.2-layout.png)
 
 *The two-column dashboard in Medium view with sample data and a custom purple border for DeepSeek.*
 
@@ -49,7 +51,7 @@ Manual reset dates are planning aids and do not redeem a reset credit or change 
 
 Select a module and an individual quota to compare observed consumption. Weekly budget days follow the reset time; other quota windows and API trends use local calendar days. Missing measurements are shown as gaps rather than zero consumption. New modules start collecting their own history when enabled.
 
-![Per-module quota statistics with 7-day and 30-day views and visible missing coverage](docs/images/v2.5.1-statistics.png)
+![Per-module quota statistics with 7-day and 30-day views and visible missing coverage](docs/images/v2.5.2-statistics.png)
 
 <details>
 <summary><strong>More screenshots</strong></summary>
@@ -58,19 +60,19 @@ Select a module and an individual quota to compare observed consumption. Weekly 
 
 The full view shows detailed budgets, banked resets and module actions. The panels below show two separate configurations.
 
-![Full dashboard with colored module borders, the next banked reset budget, Antigravity quotas and DeepSeek balances](docs/images/v2.5.1-dashboard.png)
+![Full dashboard with colored module borders, the next banked reset budget, Antigravity quotas and DeepSeek balances](docs/images/v2.5.2-dashboard.png)
 
 ### API balances & reported spend
 
 Balances, observed changes and reported costs remain separate. A balance decrease is not treated as a verified expense, and rolling cost reports are never added together.
 
-![DeepSeek API balance history, observed decreases and increases, and a daily balance chart](docs/images/v2.5.1-api-history.png)
+![DeepSeek API balance history, observed decreases and increases, and a daily balance chart](docs/images/v2.5.2-api-history.png)
 
 ### Enable only what you use
 
 Each provider has its own switch, border color and setup instructions. Settings use two columns for providers when space permits. Credentials stay in Windows Credential Manager; regional accounts use separate entries.
 
-![Settings with provider switches and border color pickers beside the refresh, language and notification controls](docs/images/v2.5.1-settings.png)
+![Settings with provider switches and border color pickers beside the refresh, language and notification controls](docs/images/v2.5.2-settings.png)
 
 </details>
 
@@ -78,12 +80,13 @@ Each provider has its own switch, border color and setup instructions. Settings 
 
 - Windows 10 or Windows 11, x64
 - For the Codex module: Codex CLI installed and signed in with OAuth
+- For the Antigravity module, sign in with your Google account in [Antigravity CLI](https://antigravity.google/docs/cli/commands/usage/) **1.5.22 or later**. The module shows the CLI account's quotas. Signing in to the desktop app alone is insufficient.
 - For other modules: the provider-specific app or credentials described in the [setup guide](docs/providers.md)
 
 ## Portable installation
 
-1. Download the latest `CodexTracker-<version>.exe` and matching `.exe.sha256` file from the project's GitHub Releases page.
-2. Place the executable in any folder and run it. No installation is performed.
+1. Download `CodexTracker-2.5.2.exe` and its matching `.exe.sha256` file from [GitHub Releases](https://github.com/mariojacob/codextracker/releases/tag/v2.5.2) and [verify the checksum](#verify-sha-256).
+2. If you're upgrading, quit the previous copy from the system tray. Run the new executable from any folder. Your settings and history carry over.
 3. Open Settings and choose the modules you want to monitor. For Codex, import your existing CLI sign-in; other modules can run independently.
 
 The executable is currently unsigned because the project does not have a trusted code-signing certificate. Windows SmartScreen may therefore display an “unrecognized app” warning. Verify the checksum before running the file and download release assets only from the project's GitHub Releases page. A self-signed certificate is intentionally not used because it would not establish public trust or meaningfully improve SmartScreen reputation.
@@ -93,7 +96,7 @@ The executable is currently unsigned because the project does not have a trusted
 Run PowerShell in the download folder:
 
 ```powershell
-$exe = Get-ChildItem .\CodexTracker-*.exe | Select-Object -First 1
+$exe = Get-Item -LiteralPath .\CodexTracker-2.5.2.exe -ErrorAction Stop
 $expected = (Get-Content "$($exe.FullName).sha256").Split(' ')[0].Trim()
 $actual = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected.ToLowerInvariant()) { throw 'Checksum mismatch' }

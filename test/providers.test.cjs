@@ -8,7 +8,6 @@ const { ProviderService } = require('../dist-main/main/providers/service.js');
 const { ProviderFetchError } = require('../dist-main/main/providers/errors.js');
 const { validateSettings, validateProviderId } = require('../dist-main/main/security.js');
 const { defaultProviderSettings } = require('../dist-main/shared/providers.js');
-const { validateLocalEndpoints } = require('../dist-main/main/providers/antigravity.js');
 
 const now = Date.now(), day = 86400000;
 const iso = (at) => new Date(at).toISOString();
@@ -192,11 +191,6 @@ test('credential imports read only supported login shapes and retain no refresh 
   assert.ok(Math.abs(grok.expires_at - now - day) < 1);
   assert.throws(() => importedCredential('claude', { claudeAiOauth: { accessToken: 'expired', expiresAt: now - 1 } }, now), errorCode('expired'));
   assert.throws(() => validateProviderSecret('secret\r\nAuthorization: bad'), errorCode('needs_auth'));
-});
-
-test('local Antigravity endpoints accept only bounded ports and safe CSRF headers', () => {
-  assert.equal(validateLocalEndpoints([{ port: 1234, csrf: 'safe', tls: true }]).length, 1);
-  assert.deepEqual(validateLocalEndpoints([{ port: 0, csrf: 'safe', tls: true }, { port: 1234, csrf: 'bad\r\nheader', tls: true }]), []);
 });
 
 test('disabled providers perform no credential reads or network calls', async () => {

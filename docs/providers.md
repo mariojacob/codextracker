@@ -9,7 +9,7 @@ Subscription quotas and API billing appear in separate groups. A dollar allowanc
 | Provider | Setup | Displayed data |
 | --- | --- | --- |
 | ChatGPT / Codex | Enable its module, sign in through the Codex CLI, then import the login. | Session and weekly quotas, reset credits, Codex credits and observed usage history. |
-| Antigravity | Open the signed-in desktop app/IDE, or install and sign in to `agy` on PATH. The print-mode fallback requires agy 1.1.11+. | Reported grouped Gemini and Claude/GPT quotas, reset times, or legacy per-model quotas. Weekly windows appear only when supplied. |
+| Antigravity | Install Antigravity CLI 1.5.22 or later and sign in to `agy` with your Google account. The desktop app can stay closed. | Reported Gemini and Claude/GPT quotas and reset times. Weekly windows appear only when supplied. |
 | Claude | Explicitly import `%USERPROFILE%\.claude\.credentials.json`, or enter a Claude Code OAuth access token. | Session, weekly and supplied model-specific quotas; reported paid extra usage. Ordinary inference API keys cannot read subscription quota. |
 | Cursor | Enter the `WorkosCursorSessionToken` cookie value or Cookie header from cursor.com. Only this cookie is sent to Cursor. | Included plan allowance and reported on-demand spend, kept separate; current billing cycle. |
 | Grok / SuperGrok | Run `grok login`, then explicitly import `%USERPROFILE%\.grok\auth.json`, or paste its OAuth bearer token. | Reported subscription credit utilization and reset. Period-only responses remain unknown. Some account types may not expose this data. |
@@ -26,8 +26,7 @@ Subscription quotas and API billing appear in separate groups. A dollar allowanc
 - Additional credentials are stored in Windows Credential Manager under service `CodexTracker`, account `provider-<id>-<region>`. Settings contain only enablement, region and xAI team ID. Password fields never reload a stored secret into the renderer.
 - Regions have separate credential entries. Switching regions never forwards the previous region's key to a different host. Removing a credential affects the selected region; switch to another region to remove its saved credential too.
 - CLI credential imports happen only after clicking **Import CLI login**. Only the current access token and its expiration time are imported. CodexTracker never imports refresh tokens, renews another tool's login, or edits its credential file. Renew an expired login in the original CLI, then import it again.
-- Antigravity discovery inspects only matching processes owned by the current Windows identity. It queries their loopback service using the discovered CSRF token. Self-signed TLS is accepted only for those loopback probes; external provider requests retain normal TLS validation.
-- The agy fallback runs only the version and non-interactive `/usage` commands, with bounded output and timeouts. It never sends a chat prompt.
+- Antigravity uses the signed-in CLI account. Windows looks for `agy.exe` on PATH and then in `%LOCALAPPDATA%\agy\bin`. CodexTracker skips batch wrappers, checks the CLI version on first use and after updates, and runs the [non-interactive quota command](https://antigravity.google/docs/cli/commands/usage/) with a hidden window, bounded output and a timeout. It never starts PowerShell or a command shell, inspects running processes, or sends a chat prompt. The desktop app alone and Gemini API key sign-in do not provide this report.
 - Polling uses at least a 60-second interval and honors server rate-limit backoff. Disabling, changing region, or removing a login cancels pending work and discards late results. Network failures can retain a visibly stale reading; rejected authentication clears the old data.
 - Fresh additional-provider readings are saved locally in `%USERPROFILE%\.codex-tracker\provider-history`, separated by provider and region. Statistics read the most recent 30 days; older entries are pruned when that provider next records data. Only allowlisted numeric readings, quota labels/identifiers, reset metadata, timestamps and random connection/segment identifiers are stored. API keys, cookies, account emails, plan names and raw responses are excluded. The xAI team scope is hashed.
 - The statistics window selects one module and one independent quota/currency at a time. Enabled modules and paused modules with stored history are available. Weekly windows with a valid current reset use budget days; other quotas and balance trends use local calendar days, including 23/25-hour daylight-saving days. Missing reset metadata permits a last reading but no derived quota consumption.
@@ -42,7 +41,7 @@ Requests are restricted to fixed provider-owned HTTPS hosts; redirects are rejec
 
 The integrations use:
 
-- Local Antigravity `RetrieveUserQuotaSummary` / `GetUserStatus`, or `agy -p /usage --output-format json`.
+- Antigravity CLI `agy usage --json`.
 - `api.anthropic.com/api/oauth/usage` for Claude subscription quota and `/v1/organizations/cost_report` for organization API spend.
 - `cursor.com/api/usage-summary` for Cursor.
 - `cli-chat-proxy.grok.com/v1/billing?format=credits` for Grok/SuperGrok.

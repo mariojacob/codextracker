@@ -91,7 +91,7 @@ const en: Dict = {
   "providers.loadError": "Provider data could not be loaded.",
   "providers.error.needs_auth": "Sign-in or credentials required. Check the credential type and selected region.",
   "providers.error.expired": "The imported login expired. Renew the CLI login and import it again.",
-  "providers.error.local_unavailable": "Antigravity could not be reached locally. Open the app/IDE or sign in to agy and ensure it is on PATH.",
+  "providers.error.local_unavailable": "Check your Antigravity CLI login and make sure agy.exe 1.5.22 or later is on PATH.",
   "providers.error.network": "Network request failed. Retry when the connection is available.",
   "providers.error.rate_limited": "The provider limited usage requests. Automatic retries will wait before trying again.",
   "providers.error.unsupported_response": "No supported usage data returned. Check the dashboard; this account or response format may not be supported.",
@@ -142,7 +142,7 @@ const en: Dict = {
   'app.footer.updated': 'Updated',
   'app.footer.never': 'Not signed in',
   'app.footer.neverLowercase': 'never',
-  'app.version': 'v2.5.1',
+  'app.version': 'v2.5.2',
 
   // Account / status
   'account.notSignedIn': 'Not signed in',
@@ -297,7 +297,7 @@ const de: Dict = {
   "providers.loadError": "Anbieterdaten konnten nicht geladen werden.",
   "providers.error.needs_auth": "Anmeldung oder Zugang erforderlich. Zugangstyp und gewählte Region prüfen.",
   "providers.error.expired": "Die importierte Anmeldung ist abgelaufen. CLI-Anmeldung erneuern und erneut importieren.",
-  "providers.error.local_unavailable": "Antigravity lokal nicht erreichbar. App/IDE öffnen oder bei agy anmelden und PATH prüfen.",
+  "providers.error.local_unavailable": "Prüfe deine Anmeldung in der Antigravity CLI und ob agy.exe ab Version 1.5.22 über PATH erreichbar ist.",
   "providers.error.network": "Netzwerkabruf fehlgeschlagen. Bei verfügbarer Verbindung erneut versuchen.",
   "providers.error.rate_limited": "Der Anbieter begrenzt Verbrauchsabfragen. Automatische Wiederholungen warten zunächst.",
   "providers.error.unsupported_response": "Keine unterstützten Verbrauchsdaten erhalten. Dashboard prüfen; Konto oder Antwortformat werden möglicherweise nicht unterstützt.",
@@ -347,7 +347,7 @@ const de: Dict = {
   'app.footer.updated': 'Aktualisiert',
   'app.footer.never': 'Nicht angemeldet',
   'app.footer.neverLowercase': 'nie',
-  'app.version': 'v2.5.1',
+  'app.version': 'v2.5.2',
 
   'account.notSignedIn': 'Nicht angemeldet',
   'status.ok': 'OK',

@@ -24,8 +24,8 @@ export interface ProviderDefinition {
 
 export const PROVIDERS: readonly ProviderDefinition[] = [
   { id: 'antigravity', name: 'Antigravity', category: 'subscription', auth: 'local', dashboard: 'https://antigravity.google/', help: {
-    en: 'Reads the running Antigravity app/IDE locally. Alternatively install agy, sign in, and make its /usage command available on PATH. Only reported quota windows are shown.',
-    de: 'Liest die laufende Antigravity-App/IDE lokal aus. Alternativ agy installieren, anmelden und den /usage-Befehl über PATH verfügbar machen. Es erscheinen nur gemeldete Limits.',
+    en: 'Sign in to Antigravity CLI (agy 1.5.22 or later). CodexTracker reads quotas in the background using agy.exe. The desktop app can stay closed.',
+    de: 'Melde dich in der Antigravity CLI an (agy ab 1.5.22). CodexTracker ruft die Kontingente über agy.exe im Hintergrund ab. Die Desktop-App kann geschlossen bleiben.',
   } },
   { id: 'claude', name: 'Claude', category: 'subscription', auth: 'token', localImport: true, dashboard: 'https://claude.ai/settings/usage', help: {
     en: 'Import the current Claude Code OAuth login or enter an OAuth access token. An Anthropic API key does not read subscription limits. Renew expired logins in Claude Code, then import again.',
