@@ -14,6 +14,10 @@ exports.createFixtures = (providers) => {
   }
   const amount=(kind,value,currency='USD',period=null)=>({kind,value,currency,period});
   const entry=(id,at,windows,amounts)=>({version:1,id,region:'global',timestamp:new Date(at).toISOString(),context:'screenshot-example',scope:'',segment:'screenshot-example',refresh_seconds:150,windows,amounts});
+  const venice=[amount('balance',12.3456),amount('included_balance',3.75),amount('balance',1.023,'DIEM')];
+  history.venice=[entry('venice',now,[],venice)];
+  const openrouter=[amount('balance',74.75),amount('grant_balance',8.75)];
+  history.openrouter=[entry('openrouter',now,[],openrouter)];
   for(let at=start;at<=now;at+=5*minute){
     const age=(now-at)/day;
     // One deliberately visible missing interval, shared across these example histories.
@@ -35,6 +39,8 @@ exports.createFixtures = (providers) => {
   const snapshots=[snap('antigravity',[{id:'gemini',label:'Gemini · weekly',...quota(now)},{id:'claude-gpt',label:'Claude / GPT · weekly',...quota(now,.62)}],[],'Google AI Pro'),
     snap('claude',[{id:'session',label:'5h',used_percent:18,reset_at:now+2.5*3600000,window_seconds:18000},{id:'week',label:'weekly',used_percent:39,reset_at:reset,window_seconds:604800}],[],'Max'),
     snap('cursor',[],[amount('included_spend',8.4,'USD','current_cycle'),amount('on_demand_spend',1.25,'USD','current_cycle')],'Pro'),
-    snap('deepseek',[],[amount('balance',72.84)]),snap('moonshot',[],[amount('balance',18.9)]),snap('anthropic',[],[amount('spend',86.42,'USD','last_30_days')])];
+    snap('deepseek',[],[amount('balance',72.84)]),snap('moonshot',[],[amount('balance',18.9)]),snap('anthropic',[],[amount('spend',86.42,'USD','last_30_days')]),
+    snap('venice',[],venice),snap('openrouter',[],openrouter),
+    snap('minimax',[{id:'week',label:'general · weekly',...quota(now,.45)},{id:'session',label:'general · 5h',used_percent:8,reset_at:now+3600000,window_seconds:18000}])];
   return {now,settings,history,codexHistory,codex,snapshots};
 };

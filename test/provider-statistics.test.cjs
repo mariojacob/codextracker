@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { ProviderHistoryStore, historyScope } = require('../dist-main/main/providers/history.js');
+const { parseProviderData } = require('../dist-main/main/providers/parsers.js');
 const { computeProviderStatistics } = require('../dist-main/main/providers/statistics.js');
 const { statisticsReport } = require('../dist-main/main/providers/statistics-report.js');
 const { validateStatisticsSelection } = require('../dist-main/main/security.js');
@@ -83,6 +84,28 @@ test('API currencies, deficits, top-ups and missing balances stay separate; chan
   assert.equal(amounts[1].decrease_summary.last_30_days.value, 5);
   assert.equal(amounts[1].current, 25, 'last known reading has its own timestamp');
   assert.equal(amounts[1].decreased.at(-1).incomplete, true);
+});
+
+test('Venice history preserves distinct prepaid and plan balances even though both are USD', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'codextracker-venice-'));
+  try {
+    const store = new ProviderHistoryStore(root, () => now);
+    for (const [offset, USD, BUNDLED_CREDITS] of [[-minute, 12.34, 10], [0, 15, 9.7654]]) {
+      const { amounts } = parseProviderData('venice', { data: { balances: { USD, BUNDLED_CREDITS, DIEM: 0 } } });
+      await store.record(measurement(snapshot('venice', offset, [], amounts)));
+    }
+    const rows = await new ProviderHistoryStore(root, () => now).read(config('venice'));
+    const { amounts } = computeProviderStatistics(rows, now);
+    assert.deepEqual(amounts.map(metric => [metric.kind, metric.currency, metric.current,
+      metric.increase_summary.last_7_days.value, metric.decrease_summary.last_7_days.value]), [
+      ['balance', 'USD', 15, 2.66, 0],
+      ['included_balance', 'USD', 9.7654, 0, 0.2346],
+      ['balance', 'DIEM', 0, 0, 0],
+    ]);
+  } finally {
+    for (const file of await fs.readdir(root)) await fs.unlink(path.join(root, file));
+    await fs.rmdir(root);
+  }
 });
 
 test('rolling API spend is a reported level, never summed or converted to daily cost; partial results are marked', () => {

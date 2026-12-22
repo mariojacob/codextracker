@@ -145,6 +145,91 @@ test('API balances keep currencies, fractions and deficits without inventing quo
   assert.deepEqual(parseProviderData('deepseek', { is_available: false, balance_infos: [{ currency: 'USD', total_balance: '10' }] }).warnings, ['balance_unavailable']);
 });
 
+test('Venice uses the balance endpoint with a bearer key and keeps USD, bundled USD and DIEM separate', async () => {
+  assert.equal(defaultProviderSettings('venice').enabled, false);
+  assert.throws(() => validateSettings(settings([config('venice', { region: 'china' })])), /region/);
+  const response = { data: {
+    accessPermitted: true, balances: { USD: '12.3456', DIEM: 1.023, BUNDLED_CREDITS: 25, other: 999 },
+    rateLimits: [{ rateLimits: [{ amount: 1000000, type: 'TPM' }] }], nextEpochBegins: iso(now + day),
+  } };
+  const calls = [];
+  const transport = (id, region, request) => requestJson(id, region, request, async (url, init) => {
+    calls.push({ id, region, url: url.href, method: init.method, authorization: init.headers.Authorization, redirect: init.redirect });
+    return Response.json(response);
+  });
+  const parsed = await fetchRemoteProvider(config('venice'), credential, transport);
+  assert.deepEqual(calls, [{ id: 'venice', region: 'global', url: 'https://api.venice.ai/api/v1/api_keys/rate_limits',
+    method: 'GET', authorization: `Bearer ${credential.secret}`, redirect: 'manual' }]);
+  assert.deepEqual(parsed, { plan: null, windows: [], amounts: [
+    { kind: 'balance', value: 12.3456, currency: 'USD', period: null },
+    { kind: 'included_balance', value: 25, currency: 'USD', period: null },
+    { kind: 'balance', value: 1.023, currency: 'DIEM', period: null },
+  ] });
+  await assert.rejects(transport('venice', 'global', { url: 'https://venice.ai/settings/api', headers: {} }), errorCode('unsupported_response'));
+  assert.equal(calls.length, 1);
+});
+
+test('Venice x402 challenges require credentials and never trigger a payment or retry', async () => {
+  let requests = 0;
+  const fetcher = async () => {
+    requests++;
+    return new Response('{}', { status: 402, headers: { 'payment-required': 'challenge' } });
+  };
+  await assert.rejects(requestJson('venice', 'global', {
+    url: 'https://api.venice.ai/api/v1/api_keys/rate_limits', headers: {},
+  }, fetcher), errorCode('needs_auth'));
+  assert.equal(requests, 1);
+});
+
+test('Venice distinguishes a real zero or restricted key from absent or malformed balances', () => {
+  const parsed = parseProviderData('venice', { data: { accessPermitted: false, balances: { USD: 0, BUNDLED_CREDITS: null } } });
+  assert.deepEqual(parsed.amounts, [{ kind: 'balance', value: 0, currency: 'USD', period: null }]);
+  assert.deepEqual(parsed.warnings, ['balance_unavailable']);
+  const bundled = parseProviderData('venice', { data: { balances: { BUNDLED_CREDITS: 0.0075 } } });
+  assert.deepEqual(bundled.amounts, [{ kind: 'included_balance', value: 0.0075, currency: 'USD', period: null }]);
+  for (const balances of [null, {}, { USD: 'bad', DIEM: true, BUNDLED_CREDITS: Infinity }, { TPM: 500 }]) {
+    assert.throws(() => parseProviderData('venice', { data: { balances } }), errorCode('unsupported_response'));
+  }
+});
+
+test('OpenRouter only queries account credits and separates restricted grants from prepaid funds', async () => {
+  assert.equal(defaultProviderSettings('openrouter').enabled, false);
+  assert.throws(() => validateSettings(settings([config('openrouter', { region: 'china' })])), /region/);
+  const calls = [];
+  const transport = (id, region, request) => requestJson(id, region, request, async (url, init) => {
+    calls.push([id, region, url.href, init.method, init.headers.Authorization, init.redirect]);
+    return Response.json({ data: { total_credits: 100.5, total_usage: 25.75, grant_credits: '10', grant_usage: 1.25, limit_remaining: 3 } });
+  });
+  const parsed = await fetchRemoteProvider(config('openrouter'), credential, transport);
+  assert.deepEqual(calls, [['openrouter', 'global', 'https://openrouter.ai/api/v1/credits', 'GET', `Bearer ${credential.secret}`, 'manual']]);
+  assert.deepEqual(parsed, { plan: null, windows: [], amounts: [
+    { kind: 'balance', value: 74.75, currency: 'USD', period: null },
+    { kind: 'grant_balance', value: 8.75, currency: 'USD', period: null },
+  ] });
+  await assert.rejects(transport('openrouter', 'global', { url: 'https://api.venice.ai/api/v1/api_keys/rate_limits', headers: {} }), errorCode('unsupported_response'));
+  assert.equal(calls.length, 1);
+});
+
+test('OpenRouter preserves zeroes and deficits and requires both totals for each balance', () => {
+  const parse = data => parseProviderData('openrouter', { data }).amounts;
+  assert.deepEqual(parse({ total_credits: 0, total_usage: '0', grant_credits: 15 }), [
+    { kind: 'balance', value: 0, currency: 'USD', period: null },
+  ]);
+  assert.equal(parse({ total_credits: 2, total_usage: 2.125 })[0].value, -0.125);
+  for (const data of [{}, { total_credits: 10 }, { total_usage: 0 }, { limit_remaining: 3 },
+    { total_credits: null, total_usage: 0 }, { total_credits: 3, total_usage: 'bad', grant_credits: 1, grant_usage: 0 }]) {
+    assert.throws(() => parse(data), errorCode('unsupported_response'));
+  }
+});
+
+test('OpenRouter reports missing organization permissions without exposing the response body', async () => {
+  const request = { url: 'https://openrouter.ai/api/v1/credits', headers: {} };
+  for (const [status, code] of [[401, 'needs_auth'], [403, 'openrouter_forbidden']]) {
+    await assert.rejects(requestJson('openrouter', 'global', request, async () => new Response(credential.secret, { status })),
+      error => errorCode(code)(error) && !error.message.includes(credential.secret));
+  }
+});
+
 test('Anthropic API spend is distinct from subscription quota and marks partial reports', () => {
   const parsed = parseProviderData('anthropic', { data: [{ results: [{ amount: '1234', currency: 'usd' }, { amount: '1.5', currency: 'usd' }] }], has_more: true });
   assert.equal(parsed.amounts[0].value, 12.355);

@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { PROVIDER_IDS, type ProviderId, type ProviderRegion, type ProviderSettings, type ProviderSnapshot, type ProviderWindow, type ProviderAmount } from '../../shared/providers.js';
+import { PROVIDER_AMOUNT_KINDS, PROVIDER_IDS, type ProviderId, type ProviderRegion, type ProviderSettings, type ProviderSnapshot, type ProviderWindow, type ProviderAmount } from '../../shared/providers.js';
 
 export interface ProviderMeasurement {
   snapshot: ProviderSnapshot; config: ProviderSettings; observed_at: string; refresh_seconds: number; segment: string;
@@ -17,7 +17,6 @@ export function historyScope(config: Pick<ProviderSettings, 'id' | 'team_id'>): 
   return config.id === 'xai' ? createHash('sha256').update(config.team_id).digest('hex') : '';
 }
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const kinds = ['balance', 'posted_balance', 'spend', 'included_spend', 'on_demand_spend', 'points'];
 function valid(entry: ProviderHistoryEntry): boolean {
   return entry?.version === 1 && PROVIDER_IDS.includes(entry.id) && ['global', 'china'].includes(entry.region) &&
     Number.isFinite(Date.parse(entry.timestamp)) && typeof entry.context === 'string' && typeof entry.scope === 'string' &&
@@ -25,7 +24,7 @@ function valid(entry: ProviderHistoryEntry): boolean {
     Array.isArray(entry.windows) && entry.windows.length <= 64 && entry.windows.every((w) => w && typeof w.id === 'string' && w.id.length <= 256 &&
       typeof w.label === 'string' && w.label.length <= 256 && finite(w.used_percent) && w.used_percent >= 0 && w.used_percent <= 100 &&
       (w.reset_at === null || finite(w.reset_at)) && (w.window_seconds === null || finite(w.window_seconds) && w.window_seconds > 0)) &&
-    Array.isArray(entry.amounts) && entry.amounts.length <= 64 && entry.amounts.every((a) => a && kinds.includes(a.kind) && finite(a.value) &&
+    Array.isArray(entry.amounts) && entry.amounts.length <= 64 && entry.amounts.every((a) => a && PROVIDER_AMOUNT_KINDS.includes(a.kind) && finite(a.value) &&
       typeof a.currency === 'string' && a.currency.length <= 32 && [null, 'current_cycle', 'last_30_days'].includes(a.period));
 }
 

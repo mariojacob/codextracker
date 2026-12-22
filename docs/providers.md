@@ -1,6 +1,6 @@
 # Usage providers and modules
 
-Open **Settings → Providers & modules** (German: **Einstellungen → Anbieter & Module**) and enable the services you want to monitor. ChatGPT / Codex appears as its own card in the subscriptions group and has the same enable/disable switch as other services. Codex remains enabled by default for compatibility; every additional provider is off by default. Other providers can run without a Codex account.
+Open **Settings → Providers** (**Einstellungen → Anbieter**) and search for a service. Active providers appear first. Select a provider to check the connection, change its credentials or pause updates. On small screens, use **All providers** or Escape to return to the list. Codex starts enabled by default. Other providers start disabled and can run without a Codex account.
 
 Disabling Codex hides its card, stops polling and notifications, cancels pending quota requests, and removes its readings from the tray. The saved login and history remain available when you enable it again. The import, refresh and sign-out controls are inside its settings entry. A disabled state persists across restarts. If all modules are disabled, the main view links back to Settings.
 
@@ -20,6 +20,22 @@ Subscription quotas and API billing appear in separate groups. A dollar allowanc
 | Moonshot / Kimi API | Open Platform API key for Global or China. | Available account balance in USD or CNY, separate from Kimi Code. |
 | xAI / Grok API | **Management** API key with billing read permission, plus team ID. An inference key is insufficient. | Posted prepaid ledger balance. This may exclude spend not yet posted in the current cycle. |
 | Anthropic / Claude API | Organization **Admin** API key with cost-report access. | Vendor-reported spend over the last 30 days. Incomplete pagination is labeled incomplete. |
+| [Venice AI](#venice-ai) | **Inference Only** API key. | Remaining prepaid and plan balances in Credits and USD, plus daily DIEM when reported. |
+| [OpenRouter](#openrouter) | Personal API key or an authorized organization key. | Remaining prepaid balance in USD, with active grants shown separately. |
+
+## OpenRouter
+
+Find **OpenRouter** in **Settings → Providers**. Select **Open dashboard** to [create a dedicated API key](https://openrouter.ai/settings/keys) with a low spending limit. Paste it into the tracker and select **Save and enable**. For an organization, use a key created by an organization admin or a management key.
+
+The [credits endpoint](https://openrouter.ai/docs/api/api-reference/credits/get-remaining-credits) reports account totals. CodexTracker subtracts usage from purchased credits to show the prepaid balance in USD. The key’s own spending cap is separate. Medium and Full views also show remaining grants when reported. Grants can expire or be limited to certain models or providers. The tracker keeps each balance separate in Statistics.
+
+## Venice AI
+
+1. Select **Venice AI** under **Settings → Providers**.
+2. Select **Open dashboard** to visit [Venice API settings](https://venice.ai/settings/api). Choose **Generate New API Key** and select **Inference Only**. The [balance check](https://docs.venice.ai/guides/getting-started/generating-api-key) is free and requires no admin privileges.
+3. Paste the key into CodexTracker and select **Save and enable**. CodexTracker checks the balance immediately and refreshes it with the other providers.
+
+Compact view prioritizes your prepaid balance. Medium and Full also show any reported plan balance and daily DIEM. Venice reports prepaid and bundled balances in USD, and [100 Venice Credits equal 1 USD](https://venice.ai/pricing). For example, a prepaid balance of $12.34 appears as 1,234 Credits. Statistics keep one history per balance. The number of text tokens you can generate depends on the [model and input/output prices](https://docs.venice.ai/pricing).
 
 ## Credentials and refresh
 
@@ -51,6 +67,8 @@ The integrations use:
 - `api.deepseek.com/user/balance`.
 - `api.moonshot.ai` or `api.moonshot.cn`, `/v1/users/me/balance`.
 - `management-api.x.ai/v1/billing/teams/<team-id>/prepaid/balance`.
+- `api.venice.ai/api/v1/api_keys/rate_limits` for [Venice balances](https://docs.venice.ai/api-reference/endpoint/api_keys/rate_limits). The [API schema](https://api.venice.ai/doc/api/swagger.yaml) specifies USD for both `USD` and `BUNDLED_CREDITS`.
+- `openrouter.ai/api/v1/credits` for [OpenRouter account and grant balances](https://openrouter.ai/docs/api/api-reference/credits/get-remaining-credits).
 
 Several subscription endpoints are private and can change. Unsupported account types, missing fields, expired sessions and provider-side changes are shown explicitly. Parser and service tests use representative fixtures; successful access with a particular account still requires its own valid credential.
 

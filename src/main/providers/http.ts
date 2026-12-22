@@ -10,6 +10,8 @@ const HOSTS: Record<ProviderId, Partial<Record<ProviderRegion, readonly string[]
   deepseek: { global: ['api.deepseek.com'] },
   moonshot: { global: ['api.moonshot.ai'], china: ['api.moonshot.cn'] },
   xai: { global: ['management-api.x.ai'] }, anthropic: { global: ['api.anthropic.com'] },
+  venice: { global: ['api.venice.ai'] },
+  openrouter: { global: ['openrouter.ai'] },
 };
 
 export interface JsonRequest { url: string; headers: Record<string, string>; method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal }
@@ -27,7 +29,10 @@ export async function requestJson(id: ProviderId, region: ProviderRegion, reques
     });
     if (response.status !== 200) {
       await response.body?.cancel();
-      if (response.status === 401 || response.status === 403) throw new ProviderFetchError('needs_auth');
+      if (id === 'openrouter' && response.status === 403) throw new ProviderFetchError('openrouter_forbidden', 300000);
+      // Venice can challenge an unauthenticated balance request with x402.
+      const veniceChallenge = id === 'venice' && response.status === 402 && response.headers.has('payment-required');
+      if (response.status === 401 || response.status === 403 || veniceChallenge) throw new ProviderFetchError('needs_auth');
       if (response.status === 429) {
         const header = response.headers.get('retry-after');
         const delay = header && /^\d+$/.test(header) ? Number(header) * 1000 : header ? Date.parse(header) - Date.now() : 300000;

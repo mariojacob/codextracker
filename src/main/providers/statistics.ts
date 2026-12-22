@@ -1,7 +1,7 @@
 import type { AmountStatistics, MetricSummary, ObservedDay, QuotaStatistics } from '../../shared/provider-statistics.js';
 import type { UsageTotal } from '../../shared/types.js';
 import { DAY_MS, weeklyBudget } from '../../shared/quota.js';
-import type { ProviderAmount, ProviderWindow } from '../../shared/providers.js';
+import { isBalance, type ProviderAmount, type ProviderWindow } from '../../shared/providers.js';
 import type { ProviderHistoryEntry } from './history.js';
 
 const round = (value: number) => Math.round(value * 10000) / 10000;
@@ -100,8 +100,7 @@ export function computeProviderStatistics(history: ProviderHistoryEntry[], now =
       const before = previous.amounts.find((value) => amountKey(value) === metric.id), after = current.amounts.find((value) => amountKey(value) === metric.id);
       const comparable = same && before && after && !before.partial && !after.partial;
       // Rolling reported costs and plan spend are levels, never sum samples or infer daily costs from them.
-      const balance = ['balance', 'posted_balance', 'points'].includes(metric.kind);
-      const delta = comparable && balance ? before!.value - after!.value : null;
+      const delta = comparable && isBalance(metric) ? before!.value - after!.value : null;
       distribute(metric.decreased, start, end, delta == null ? null : Math.max(0, delta), now);
       distribute(metric.increased, start, end, delta == null ? null : Math.max(0, -delta), now);
       for (const { day, overlap } of overlaps(metric.trend, start, end, now)) {

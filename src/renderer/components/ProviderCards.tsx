@@ -1,4 +1,5 @@
-import { PROVIDERS, type ProviderAmount, type ProviderSnapshot } from '../../shared/providers.js';
+import { PROVIDERS, isBalance, type ProviderAmount, type ProviderSnapshot } from '../../shared/providers.js';
+import { amountLabelKey, veniceCredits } from '../provider-amounts.js';
 import { useLocale } from '../i18n.js';
 import { ManualResetControl, type SaveManualReset } from './ManualResetControl.js';
 import { QuotaSection } from './QuotaSection.js';
@@ -73,12 +74,7 @@ export function ProviderCards({ snapshots, error, codex, dashboard, colors, orde
         const previousLabel = t(horizontal ? 'modules.left' : 'modules.up', { name });
         const nextLabel = t(horizontal ? 'modules.right' : 'modules.down', { name });
         const controls = visible.length > 1 && <>
-          <span className="module-drag-handle" draggable={!saving} title={t('modules.drag', { name })} aria-hidden="true"
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('text/plain', id);
-              setDragging(id);
-            }} onDragEnd={clearDrag}>⠿</span>
+          <span className="module-drag-handle" draggable={!saving} title={t('modules.drag', { name })} aria-hidden="true">⠿</span>
           <button type="button" className="icon-btn" disabled={saving || index === 0}
             title={previousLabel} aria-label={previousLabel}
             onClick={() => void onMove(id, visible[index - 1])}>{horizontal ? '←' : '↑'}</button>
@@ -89,6 +85,16 @@ export function ProviderCards({ snapshots, error, codex, dashboard, colors, orde
         const dropPosition = dragging && visible.indexOf(dragging) < index ? 'after' : 'before';
         return <div className={`module-slot${dragging === id ? ' module-dragging' : ''}${dropTarget === id ? ` module-drop-${dropPosition}` : ''}`} key={id}
           aria-busy={saving}
+          onDragStart={(event) => {
+            if (saving || visible.length < 2 || !(event.target instanceof HTMLElement) || !event.target.matches('h3, .module-drag-handle')) {
+              event.preventDefault();
+              return;
+            }
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', id);
+            setDragging(id);
+          }}
+          onDragEnd={clearDrag}
           onDragOver={(event) => {
             if (!saving && dragging && dragging !== id && visible.includes(dragging)) {
               event.preventDefault();
@@ -132,20 +138,25 @@ function ProviderCard({ snapshot, borderColor, controls, density, detailsId, man
     const key = `providers.window.${part}`;
     return t(key) === key ? part : t(key);
   }).join(' · ');
+  const amountLabel = (row: ProviderAmount) => t(`providers.amount.${amountLabelKey(snapshot.id, row)}`);
   function amountValue(row: ProviderAmount) {
-    if (/^[A-Z]{3}$/.test(row.currency)) return new Intl.NumberFormat(language, { style: 'currency', currency: row.currency }).format(row.value);
-    return `${row.value.toLocaleString(language, { maximumFractionDigits: 2 })} ${row.currency === 'points' ? t('providers.points') : row.currency}`;
+    if (/^[A-Z]{3}$/.test(row.currency)) {
+      const venice = snapshot.id === 'venice' && row.currency === 'USD';
+      const maximumFractionDigits = venice ? 6 : snapshot.id === 'openrouter' ? 4 : undefined;
+      const value = row.value.toLocaleString(language, { style: 'currency', currency: row.currency, maximumFractionDigits });
+      return venice ? `${veniceCredits(row.value, language)} (${value})` : value;
+    }
+    return `${row.value.toLocaleString(language, { maximumFractionDigits: row.currency === 'DIEM' ? 4 : 2 })} ${row.currency === 'points' ? t('providers.points') : row.currency}`;
   }
   const windows = snapshot.windows.map((quota) => ({ ...quota, label: label(quota.label) }));
   const full = density === 'full';
   const shownWindows = density === 'compact' ? compactWindows(windows) : windows;
-  const mainAmount = snapshot.amounts.find(({ kind }) => kind === 'balance' || kind === 'posted_balance' || kind === 'points')
-    ?? snapshot.amounts[0];
+  const mainAmount = snapshot.amounts.find(isBalance) ?? snapshot.amounts[0];
   const summaryAmounts = density === 'medium' ? snapshot.amounts
     : density === 'compact' && !shownWindows.length && mainAmount ? [mainAmount] : [];
   return <section className={`provider-card provider-${snapshot.id}${snapshot.state === 'error' ? ' provider-stale' : ''}`}
     style={{ borderColor }}>
-    <div className="provider-card-head"><h3>{definition.name}</h3>{full && snapshot.plan && <span className="header-plan">{snapshot.plan}</span>}{controls}</div>
+    <div className="provider-card-head"><h3 draggable={!saving}>{definition.name}</h3>{full && snapshot.plan && <span className="header-plan">{snapshot.plan}</span>}{controls}</div>
     {snapshot.state === 'loading' && <p className="provider-note" role="status">{t('providers.loading')}</p>}
     {snapshot.error && <p className="provider-error" role="status">{t(`providers.error.${snapshot.error}`)}</p>}
     {snapshot.error && snapshot.fetched_at && <p className="provider-note">{t('providers.stale')}</p>}
@@ -156,15 +167,16 @@ function ProviderCard({ snapshot, borderColor, controls, density, detailsId, man
       {shownWindows.map((quota) => <QuotaSection key={quota.id} quota={quota} density={density}
         manualReset={manualReset} allowBudget={snapshot.state === 'ready' && !snapshot.warnings?.includes('monthly_exhausted')} />)}
       {summaryAmounts.map((row, index) => <CompactMetric key={`${row.kind}-${row.currency}-${index}`}
-        label={t(`providers.amount.${row.kind}`)} value={`${amountValue(row)}${row.partial ? ` · ${t('providers.partial')}` : ''}`} />)}
+        label={amountLabel(row)} value={`${amountValue(row)}${row.partial ? ` · ${t('providers.partial')}` : ''}`} />)}
       {!full && !shownWindows.length && !summaryAmounts.length && snapshot.state === 'ready' &&
         <CompactMetric label={t('layout.noValue')} />}
       {full && <>
         {!!snapshot.amounts.length && <dl className="provider-amounts">{snapshot.amounts.map((row, index) => <div key={`${row.kind}-${row.currency}-${index}`}>
-          <dt>{t(`providers.amount.${row.kind}`)}{row.period && <small>{t(`providers.period.${row.period}`)}</small>}</dt>
+          <dt>{amountLabel(row)}{row.period && <small>{t(`providers.period.${row.period}`)}</small>}</dt>
           <dd>{amountValue(row)}{row.partial && <small className="provider-error">{t('providers.partial')}</small>}</dd>
         </div>)}</dl>}
         {snapshot.id === 'xai' && !!snapshot.amounts.length && <p className="provider-note">{t('providers.postedNote')}</p>}
+        {snapshot.amounts.some(row => row.kind === 'grant_balance') && <p className="provider-note">{t('providers.grantNote')}</p>}
         <div className="provider-card-footer"><span>{snapshot.fetched_at ? `${t('app.footer.updated')} ${date(Date.parse(snapshot.fetched_at))}` : ''}</span>
           <button className="btn-tiny" onClick={() => void window.codexAPI.openProviderDashboard(snapshot.id)}>{t('providers.dashboard')}</button></div>
       </>}

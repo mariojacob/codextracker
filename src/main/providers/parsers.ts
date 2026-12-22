@@ -196,6 +196,25 @@ export function parseProviderData(id: ProviderId, raw: unknown, region: Provider
       amount(data, 'balance', body.available_balance, region === 'china' ? 'CNY' : 'USD');
       break;
     }
+    case 'venice': {
+      const body = object(root.data), balances = object(body.balances);
+      if (body.accessPermitted === false) data.warnings = ['balance_unavailable'];
+      // Venice reports both purchased and bundled balances in USD. Keep their histories separate.
+      amount(data, 'balance', balances.USD, 'USD');
+      amount(data, 'included_balance', balances.BUNDLED_CREDITS, 'USD');
+      amount(data, 'balance', balances.DIEM, 'DIEM');
+      break;
+    }
+    case 'openrouter': {
+      const body = object(root.data);
+      const purchased = numeric(body.total_credits), used = numeric(body.total_usage);
+      if (purchased == null || used == null) throw new ProviderFetchError('unsupported_response');
+      amount(data, 'balance', purchased - used, 'USD');
+      // Active grants can expire or be limited to particular models.
+      const granted = numeric(body.grant_credits), grantUsed = numeric(body.grant_usage);
+      if (granted != null && grantUsed != null) amount(data, 'grant_balance', granted - grantUsed, 'USD');
+      break;
+    }
     case 'xai': {
       // The documented posted ledger is inverted and denominated in cents.
       const total = numeric(root.total);

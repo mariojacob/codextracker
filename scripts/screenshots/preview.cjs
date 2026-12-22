@@ -37,9 +37,14 @@ async function startPreview() {
   const data=${JSON.stringify({ settings: fixtures.settings, codex: fixtures.codex, snapshots: fixtures.snapshots, reports })};
   const query=new URLSearchParams(location.search), view=query.get('view');
   let settings=structuredClone(data.settings), codex=structuredClone(data.codex), auth=true;
-  if(view==='settings'){settings.codex_enabled=false;settings.providers=[];settings.module_colors={deepseek:'#a78bfa'};}
+  if(view==='settings'){settings.providers=settings.providers.filter(p=>['antigravity','venice','openrouter'].includes(p.id));}
   else if(view==='codex'){settings.providers=[];settings.codex_banked_reset_budget=true;}
   else if(view==='providers'){settings.codex_enabled=false;settings.providers=settings.providers.filter(p=>['antigravity','deepseek'].includes(p.id));}
+  else if(view==='arrange'){
+    settings.language='de';
+    settings.providers=settings.providers.filter(p=>['antigravity','venice','minimax'].includes(p.id));
+    settings.dashboard={layout:'grid',grid_columns:3,grid_slots:['venice','antigravity',null,'codex','minimax'],density:'compact'};
+  }
   else if(view==='layout'){
     const mediumSample=query.get('sample')==='medium';
     const providerIds=mediumSample?['antigravity','deepseek','anthropic']:['antigravity','cursor','deepseek','anthropic'];
@@ -50,6 +55,9 @@ async function startPreview() {
       settings.module_colors={deepseek:'#a78bfa'};
     }
   }
+  const credentials=new Set(settings.providers.map(p=>p.id+'-'+p.region));
+  const connectionKey=id=>id+'-'+(settings.providers.find(p=>p.id===id)?.region??(id==='kimi'?'china':'global'));
+  const saveCredential=async id=>{credentials.add(connectionKey(id));return{ok:true,error:null}};
   const events=new Set(), statsEvents=new Set();
   const snapshots=()=>data.snapshots.filter(s=>settings.providers.some(p=>p.id===s.id&&p.enabled));
   window.codexAPI={
@@ -57,11 +65,11 @@ async function startPreview() {
    getAuthStatus:async()=>({authenticated:auth,email:'demo@example.test',plan:'Pro',source:'codex-cli',account_id:'demo',expires_in_seconds:3600}),
    fetchUsage:async()=>structuredClone(codex),getHistory:async()=>[],onSnapshotUpdate:()=>()=>{},
    getProviders:async()=>structuredClone(snapshots()),refreshProviders:async()=>structuredClone(snapshots()),
-   getProviderConnections:async()=>settings.providers.map(p=>({id:p.id,region:p.region,configured:true})),
+   getProviderConnections:async()=>data.settings.providers.map(p=>({id:p.id,region:settings.providers.find(q=>q.id===p.id)?.region??p.region,configured:credentials.has(connectionKey(p.id))})),
    onProvidersUpdate:cb=>{events.add(cb);return()=>events.delete(cb)},
    getStats:async selection=>structuredClone(data.reports[selection?.id||(view==='api'?'deepseek':view==='statistics'?'antigravity':'codex')]),
    onStatsUpdate:cb=>{statsEvents.add(cb);return()=>statsEvents.delete(cb)},
-   saveProviderCredential:async()=>({ok:true,error:null}),importProviderCredential:async()=>({ok:true,error:null}),removeProviderCredential:async()=>({ok:true,error:null}),
+   saveProviderCredential:saveCredential,importProviderCredential:saveCredential,removeProviderCredential:async id=>{credentials.delete(connectionKey(id));return{ok:true,error:null}},
    openProviderDashboard:async()=>({ok:true}),openStatsWindow:async()=>({ok:true}),importFromCodexCli:async()=>({ok:true,email:'demo@example.test'}),
    logout:async()=>{auth=false;return{ok:true}},quit:async()=>{},minimizeWindow:async()=>{}
   };`;

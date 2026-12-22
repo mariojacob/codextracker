@@ -16,6 +16,8 @@ export const DEFAULT_MODULE_COLORS: Readonly<Record<ModuleId, string>> = {
   moonshot: '#a78bfa',
   xai: '#a1a1aa',
   anthropic: '#d89c79',
+  venice: '#2dd4bf',
+  openrouter: '#94a3ff',
 };
 
 export const MODULE_LAYOUTS = ['vertical', 'horizontal', 'grid'] as const;
@@ -55,13 +57,27 @@ export function moveModule(order: readonly ModuleId[], source: ModuleId, target:
   return next;
 }
 
+function enabledModules(settings: Settings) {
+  const enabled = new Set<ModuleId>(settings.providers.filter((provider) => provider.enabled).map((provider) => provider.id));
+  if (settings.codex_enabled) enabled.add('codex');
+  return enabled;
+}
+
+/** Fill internal gaps in reading order on request. Leave the saved layout alone otherwise. */
+export function packedGrid(settings: Settings): readonly GridSlot[] {
+  const { grid_slots: slots } = settings.dashboard;
+  const enabled = enabledModules(settings);
+  const packed = slots.filter((id) => id !== null && enabled.has(id));
+  if (packed.every((id, index) => id === slots[index])) return slots;
+  // Keep paused modules assigned behind the visible ones for when tracking resumes.
+  return [...packed, ...slots.filter((id) => id !== null && !enabled.has(id))];
+}
+
 /** Place enabled modules while retaining previously assigned positions. */
 export function withDashboardGrid(settings: Settings): Settings {
   const { dashboard } = settings;
   if (dashboard.layout !== 'grid' && !dashboard.grid_slots.length) return settings;
-
-  const enabled = new Set<ModuleId>(settings.providers.filter((provider) => provider.enabled).map((provider) => provider.id));
-  if (settings.codex_enabled) enabled.add('codex');
+  const enabled = enabledModules(settings);
   const slots = [...dashboard.grid_slots];
   for (const id of moduleOrder(settings.module_order)) {
     if (!enabled.has(id) || slots.includes(id)) continue;

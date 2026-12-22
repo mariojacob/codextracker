@@ -1,4 +1,4 @@
-export const PROVIDER_IDS = ['antigravity', 'claude', 'cursor', 'grok', 'minimax', 'zai', 'kimi', 'deepseek', 'moonshot', 'xai', 'anthropic'] as const;
+export const PROVIDER_IDS = ['antigravity', 'claude', 'cursor', 'grok', 'minimax', 'zai', 'kimi', 'deepseek', 'moonshot', 'xai', 'anthropic', 'venice', 'openrouter'] as const;
 export type ProviderId = typeof PROVIDER_IDS[number];
 export type ProviderRegion = 'global' | 'china';
 export type ProviderCategory = 'subscription' | 'api';
@@ -14,7 +14,7 @@ export interface ProviderDefinition {
   id: ProviderId;
   name: string;
   category: ProviderCategory;
-  auth: 'local' | 'token' | 'cookie' | 'management' | 'admin';
+  auth: 'local' | 'token' | 'cookie' | 'management' | 'admin' | 'inference' | 'api_key';
   regions?: boolean;
   localImport?: boolean;
   help: { en: string; de: string };
@@ -67,6 +67,14 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     en: 'Organization Admin API key (sk-ant-admin…) with cost-report access. Shows reported spend over the last 30 days; separate from Claude subscription limits.',
     de: 'Organisations-Admin-API-Key (sk-ant-admin…) mit Zugriff auf Kostenberichte. Zeigt gemeldete Ausgaben der letzten 30 Tage, getrennt von Claude-Abo-Limits.',
   } },
+  { id: 'venice', name: 'Venice AI', category: 'api', auth: 'inference', dashboard: 'https://venice.ai/settings/api', help: {
+    en: 'Open the dashboard and create an “Inference Only” API key. The free balance check shows your prepaid and plan balances separately in Venice Credits and USD.',
+    de: 'Öffne das Dashboard und erstelle einen API-Schlüssel vom Typ „Inference Only“. Die kostenlose Abfrage zeigt aufgeladenes Guthaben und Abo-Guthaben getrennt in Venice Credits und USD.',
+  } },
+  { id: 'openrouter', name: 'OpenRouter', category: 'api', auth: 'api_key', dashboard: 'https://openrouter.ai/settings/keys', help: {
+    en: 'Create a separate API key with a low spending limit in the dashboard. The tracker shows your account balance in USD. For organizations, use a key created by an admin or a management key.',
+    de: 'Erstelle im Dashboard einen eigenen API-Schlüssel mit niedrigem Ausgabenlimit. Der Tracker zeigt dein Kontoguthaben in USD. Für Organisationen brauchst du einen von einem Admin erstellten Schlüssel oder einen Management-Key.',
+  } },
 ];
 
 export function defaultProviderSettings(id: ProviderId): ProviderSettings {
@@ -81,15 +89,21 @@ export interface ProviderWindow {
   window_seconds: number | null;
 }
 
+const BALANCE_KINDS = ['balance', 'posted_balance', 'included_balance', 'grant_balance', 'points'] as const;
+export const PROVIDER_AMOUNT_KINDS = [...BALANCE_KINDS, 'spend', 'included_spend', 'on_demand_spend'] as const;
 export interface ProviderAmount {
-  kind: 'balance' | 'posted_balance' | 'spend' | 'included_spend' | 'on_demand_spend' | 'points';
+  kind: typeof PROVIDER_AMOUNT_KINDS[number];
   value: number;
   currency: string;
   period: 'current_cycle' | 'last_30_days' | null;
   partial?: boolean;
 }
 
-export type ProviderError = 'needs_auth' | 'expired' | 'local_unavailable' | 'network' | 'rate_limited' | 'unsupported_response' | 'keyring';
+export function isBalance({ kind }: Pick<ProviderAmount, 'kind'>): boolean {
+  return BALANCE_KINDS.some((value) => value === kind);
+}
+
+export type ProviderError = 'needs_auth' | 'openrouter_forbidden' | 'expired' | 'local_unavailable' | 'network' | 'rate_limited' | 'unsupported_response' | 'keyring';
 export type ProviderWarning = 'balance_unavailable' | 'monthly_exhausted';
 export interface ProviderSnapshot {
   id: ProviderId;

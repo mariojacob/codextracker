@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language, UsageTotal } from '../../shared/types.js';
 import type { AmountStatistics, ModuleStatisticsReport, ObservedDay, StatisticsSelection } from '../../shared/provider-statistics.js';
-import { PROVIDERS } from '../../shared/providers.js';
+import { PROVIDERS, isBalance } from '../../shared/providers.js';
+import { amountLabelKey, veniceCredits } from '../provider-amounts.js';
 import { CodexStatistics } from './Statistics.js';
 
 const TEXT = {
@@ -24,6 +25,8 @@ const TEXT = {
     updated: 'Updated', periodCycle: 'Current billing cycle', period30: 'Provider’s last 30 days', noPeriod: 'Reported value',
     weekly: 'Weekly', '5h': '5-hour', daily: 'Daily', monthly: 'Monthly', quota: 'Quota', included: 'Included allowance',
     balance: 'Available balance', posted_balance: 'Posted prepaid balance', spend: 'Reported API spend', included_spend: 'Included plan usage', on_demand_spend: 'Paid extra usage', pointsKind: 'Plan points balance',
+    prepaid_balance: 'Prepaid balance', included_balance: 'Plan balance', daily_balance: 'Daily balance',
+    grant_balance: 'Active grants',
     pointsUnit: 'points', notSummed: 'No total across providers, currencies or independent quota pools.',
   },
   de: {
@@ -45,6 +48,8 @@ const TEXT = {
     updated: 'Aktualisiert', periodCycle: 'Aktueller Abrechnungszeitraum', period30: 'Letzte 30 Tage laut Anbieter', noPeriod: 'Gemeldeter Wert',
     weekly: 'Wöchentlich', '5h': '5 Stunden', daily: 'Täglich', monthly: 'Monatlich', quota: 'Kontingent', included: 'Enthaltenes Kontingent',
     balance: 'Verfügbares Guthaben', posted_balance: 'Gebuchtes Prepaid-Guthaben', spend: 'Gemeldete API-Ausgaben', included_spend: 'Genutztes Abo-Kontingent', on_demand_spend: 'Kostenpflichtige Zusatznutzung', pointsKind: 'Plan-Punkteguthaben',
+    prepaid_balance: 'Prepaid-Guthaben', included_balance: 'Abo-Guthaben', daily_balance: 'Tagesguthaben',
+    grant_balance: 'Bonusguthaben',
     pointsUnit: 'Punkte', notSummed: 'Keine Gesamtsumme über Anbieter, Währungen oder unabhängige Kontingente.',
   },
 } as const;
@@ -80,21 +85,27 @@ export function Statistics() {
     return () => { revision.current++; unsubscribe(); clearInterval(timer); clearTimeout(debounce); window.removeEventListener('focus', update); document.removeEventListener('visibilitychange', update); };
   }, [load]);
   const quotaLabel = (value: string) => value.split(' · ').map((part) => part in t ? t[part as keyof Strings] : part).join(' · ');
-  const amountLabel = (amount: AmountStatistics) => `${t[amount.kind === 'points' ? 'pointsKind' : amount.kind]} · ${amount.currency === 'points' ? t.pointsUnit : amount.currency}`;
+  const amountLabel = (amount: AmountStatistics) => {
+    const key = amount.kind === 'points' ? 'pointsKind' : amountLabelKey(report?.selected.id, amount);
+    return `${t[key]} · ${amount.currency === 'points' ? t.pointsUnit : amount.currency}`;
+  };
   const quota = report?.quotas.find((value) => `q:${value.id}` === metricKey) ?? (!metricKey.startsWith('a:') ? report?.quotas[0] : undefined);
   const amount = report?.amounts.find((value) => `a:${value.id}` === metricKey) ?? (!quota ? report?.amounts[0] : undefined);
   const actualMetric = quota ? `q:${quota.id}` : amount ? `a:${amount.id}` : '';
+  const showVeniceCredits = report?.selected.id === 'venice' && amount?.currency === 'USD';
   function amountValue(value: number) {
-    if (amount && /^[A-Z]{3}$/.test(amount.currency)) return new Intl.NumberFormat(language, { style: 'currency', currency: amount.currency, maximumFractionDigits: 4 }).format(value);
+    if (amount?.currency === 'DIEM') return `${value.toLocaleString(language, { maximumFractionDigits: 4 })} DIEM`;
+    if (amount && /^[A-Z]{3}$/.test(amount.currency)) return new Intl.NumberFormat(language, { style: 'currency', currency: amount.currency, maximumFractionDigits: showVeniceCredits ? 6 : 4 }).format(value);
     return `${number(value)} ${amount?.currency === 'points' ? t.pointsUnit : amount?.currency ?? ''}`;
   }
   function card(label: string, total: UsageTotal, money = false) {
     return <div className="stat-card"><span className="stat-label">{label}</span>
       <span className="stat-value">{total.value == null ? '—' : money ? amountValue(total.value) : number(total.value)}</span>
+      {money && showVeniceCredits && total.value != null && <span className="stat-unit">{veniceCredits(total.value, language)}</span>}
       {!money && <span className="stat-unit">{t.points}</span>}{total.incomplete && <span className="stat-incomplete">{t.incomplete}</span>}
     </div>;
   }
-  const balance = amount && ['balance', 'posted_balance', 'points'].includes(amount.kind);
+  const balance = amount && isBalance(amount);
   const moduleName = (id: string) => id === 'codex' ? 'ChatGPT / Codex' : PROVIDERS.find((value) => value.id === id)?.name ?? id;
   const category = (id: string) => id === 'codex' ? 'subscription' : PROVIDERS.find((value) => value.id === id)?.category;
   return <div className="stats-window" aria-busy={refreshing}>
@@ -129,7 +140,8 @@ export function Statistics() {
         {amount && <>
           <div className="stats-grid quota-grid">
             <div className="stat-card"><span className="stat-label">{amountLabel(amount)} · {t.lastReading}</span><span className="stat-value">{amount.current == null ? '—' : amountValue(amount.current)}</span>
-              <span className="stat-unit">{amount.period === 'current_cycle' ? t.periodCycle : amount.period === 'last_30_days' ? t.period30 : t.noPeriod}</span>
+              <span className="stat-unit">{showVeniceCredits && amount.current != null ? veniceCredits(amount.current, language)
+                : amount.period === 'current_cycle' ? t.periodCycle : amount.period === 'last_30_days' ? t.period30 : t.noPeriod}</span>
               {amount.partial && <span className="stat-incomplete">{t.incomplete}</span>}{amount.measured_at && <span className="stat-unit">{date(amount.measured_at)}</span>}</div>
             {balance && <>{card(t.decrease7, amount.decrease_summary.last_7_days, true)}{card(t.decrease30, amount.decrease_summary.last_30_days, true)}{card(t.increase30, amount.increase_summary.last_30_days, true)}</>}
           </div>
@@ -161,11 +173,12 @@ function MetricChart({ daily, locale, unit, format, computedAt }: { daily: Obser
     <div className="daily-columns" style={{ gridTemplateColumns: `repeat(${daily.length}, minmax(0, 1fr))` }}>{daily.map((day, index) => {
       const value = day.value, height = value == null ? 0 : Math.abs(value) / range * 100;
       const coverage = Math.min(100, day.observed_ms / Math.max(1, Math.min(day.end_at, computedAt) - day.start_at) * 100);
-      const description = `${date(day.start_at)} – ${date(day.end_at)}\n${value == null ? t.gap : `${format(value)} ${unit}`}\n${t.coverage}: ${coverage.toLocaleString(language, { maximumFractionDigits: 1 })} %${day.incomplete ? ` · ${t.incomplete}` : ''}${day.estimated ? ` · ${t.estimated}` : ''}`;
+      const reading = value == null ? t.gap : format(value);
+      const description = `${date(day.start_at)} – ${date(day.end_at)}\n${reading}${value == null || reading.endsWith(unit) ? '' : ` ${unit}`}\n${t.coverage}: ${coverage.toLocaleString(language, { maximumFractionDigits: 1 })} %${day.incomplete ? ` · ${t.incomplete}` : ''}${day.estimated ? ` · ${t.estimated}` : ''}`;
       return <div className="daily-column" key={day.start_at}><div className={`daily-slot${day.incomplete ? ' has-gap' : ''}`} title={description} aria-label={description} role="img" tabIndex={0}>
         <div className="daily-zero" style={{ bottom: `${baseline}%` }} />
         {value != null && <div className={`daily-fill metric-fill${value < 0 ? ' negative' : ''}`} style={{ bottom: `${value < 0 ? baseline - height : baseline}%`, height: `${Math.max(1, height)}%` }} />}
-        {(daily.length <= 7 || value === 0) && <span className="daily-value">{value == null ? '—' : format(value)}</span>}
+        {(daily.length <= 7 || value === 0) && <span className="daily-value">{value == null ? '—' : reading}</span>}
       </div><span className="daily-date">{daily.length <= 7 || index % 5 === 0 || index === daily.length - 1 ? new Date(day.start_at).toLocaleDateString(language, { day: '2-digit', month: '2-digit' }) : ''}</span></div>;
     })}</div></div>;
 }

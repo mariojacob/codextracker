@@ -47,6 +47,12 @@ export async function fetchRemoteProvider(settings: ProviderSettings, credential
     case 'moonshot':
       raw = await get(`${region === 'china' ? 'https://api.moonshot.cn' : 'https://api.moonshot.ai'}/v1/users/me/balance`);
       break;
+    case 'venice':
+      raw = await get('https://api.venice.ai/api/v1/api_keys/rate_limits');
+      break;
+    case 'openrouter':
+      raw = await get('https://openrouter.ai/api/v1/credits');
+      break;
     case 'xai':
       if (!/^[a-zA-Z0-9_-]{1,128}$/.test(settings.team_id)) throw new ProviderFetchError('needs_auth');
       raw = await get(`https://management-api.x.ai/v1/billing/teams/${settings.team_id}/prepaid/balance`);

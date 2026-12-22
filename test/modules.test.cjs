@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DEFAULT_DASHBOARD, MAX_GRID_SLOTS, MODULE_IDS, moduleOrder, moveModule, moveGridModule } = require('../dist-main/shared/modules.js');
+const { DEFAULT_DASHBOARD, MAX_GRID_SLOTS, MODULE_IDS, moduleOrder, moveModule, moveGridModule, packedGrid } = require('../dist-main/shared/modules.js');
 const { validateSettings } = require('../dist-main/main/security.js');
 
 const settings = (order) => ({
@@ -61,6 +61,20 @@ test('moving to a vacant cell leaves a gap; moving to an occupied cell swaps pos
   assert.strictEqual(moveGridModule(start, 'codex', 0), start);
   assert.strictEqual(moveGridModule(start, 'codex', MAX_GRID_SLOTS), start);
   assert.strictEqual(moveGridModule(start, 'codex', 0.5), start);
+});
+
+test('closing grid gaps keeps reading order, preserves disabled modules and survives a reload', () => {
+  const slots = ['venice', 'antigravity', null, 'codex', 'minimax', null, 'deepseek'];
+  const current = validateSettings({
+    ...settings(), providers: ['venice', 'antigravity', 'minimax'].map(id => ({ id, enabled: true })),
+    dashboard: { ...DEFAULT_DASHBOARD, layout: 'grid', grid_columns: 3, grid_slots: slots },
+  });
+  const packed = packedGrid(current);
+  assert.deepEqual(packed, ['venice', 'antigravity', 'codex', 'minimax', 'deepseek']);
+  assert.deepEqual(current.dashboard.grid_slots, slots);
+  const restored = validateSettings({ ...current, dashboard: { ...current.dashboard, grid_slots: packed } });
+  assert.deepEqual(restored.dashboard.grid_slots, packed);
+  assert.strictEqual(packedGrid(restored), restored.dashboard.grid_slots);
 });
 
 test('invalid dashboard modes, columns and grid slots are rejected', () => {

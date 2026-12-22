@@ -23,9 +23,16 @@ export function ModuleGrid({ columns, slots, visible, saving, getName, renderCar
   const restoreFocus = useRef<ModuleId | null>(null);
   const active = move && !saving && visible.includes(move.source) ? move : null;
   const visibleSlots = slots.map((id) => id !== null && visible.includes(id) ? id : null);
-  const occupiedSlots = visibleSlots.flatMap((id, index) => id === null ? [] : [index]);
-  const last = occupiedSlots.at(-1) ?? -1;
-  const end = Math.min(MAX_GRID_SLOTS, (Math.ceil((last + 1) / columns) + (active ? 1 : 0)) * columns);
+  const last = visibleSlots.reduce((previous, id, index) => id === null ? previous : index, -1);
+  // Saved slot numbers run left to right. Each column lays out its own stack by content height.
+  const stacks = Array.from({ length: columns }, (_, column) => {
+    const indices: number[] = [];
+    for (let index = column; index <= last; index += columns) indices.push(index);
+    while (indices.length && visibleSlots[indices[indices.length - 1]] === null) indices.pop();
+    const next = column + indices.length * columns;
+    if ((active || !indices.length) && next < MAX_GRID_SLOTS) indices.push(next);
+    return indices;
+  });
 
   useLayoutEffect(() => {
     if (!saving && restoreFocus.current) {
@@ -69,75 +76,87 @@ export function ModuleGrid({ columns, slots, visible, saving, getName, renderCar
       default: return;
     }
     event.preventDefault();
-    if (target < 0 || target >= end || target === current) return;
+    if (target < 0) return;
+    // A neighbouring stack may be shorter. Its last drop target is always reachable.
+    target = Math.min(target, stacks[target % columns].at(-1)!);
+    if (target === current) return;
     setMove({ ...active, target });
     grid.current?.querySelector(`[data-grid-slot="${target}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  if (last < 0) return null;
+  function renderSlot(index: number) {
+    const id = visibleSlots[index] ?? null;
+    const targeted = active?.target === index;
+    const canPlace = active && active.source !== id;
+    const action = id === null ? t('layout.place') : t('layout.swap');
+    const className = [
+      'module-slot',
+      id === null && 'module-grid-empty',
+      id === null && index < last && 'module-grid-gap',
+      active && 'module-grid-moving',
+      targeted && 'module-grid-target',
+      active && !active.keyboard && id === active.source && 'module-dragging',
+    ].filter(Boolean).join(' ');
+    return (
+      <div key={id ?? `empty-${index}`} className={className} data-grid-slot={index}
+        aria-hidden={id === null && !active ? true : undefined}
+        onDragStart={(event) => {
+          if (!id || saving || !(event.target instanceof HTMLElement) || !event.target.matches('h3, [data-grid-grip]')) {
+            event.preventDefault();
+            return;
+          }
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', id);
+          setMove({ source: id, target: null, keyboard: false });
+        }}
+        onDragEnd={() => setMove(null)}
+        onDragOver={(event) => {
+          if (!active || active.keyboard || active.source === id) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          if (!targeted) setMove({ ...active, target: index });
+        }}
+        onDragLeave={(event) => {
+          if (active && !active.keyboard && targeted && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setMove({ ...active, target: null });
+          }
+        }}
+        onDrop={(event) => {
+          if (!active || active.keyboard) return;
+          event.preventDefault();
+          commit(active.source, index);
+        }}>
+        {id !== null && renderCard(id,
+          <button type="button" className="icon-btn module-grid-grip" data-grid-grip={id}
+            draggable={!saving} aria-disabled={saving}
+            aria-pressed={Boolean(active?.keyboard && active.source === id)}
+            title={t('layout.move', { name: getName(id) })} aria-label={t('layout.move', { name: getName(id) })}
+            onClick={() => toggleMove(id, index)}
+            onKeyDown={(event) => moveWithKeys(event, id, index)}
+            onBlur={() => { if (active?.keyboard && active.source === id) setMove(null); }}>
+            ⠿
+          </button>)}
+        {canPlace && (active.keyboard
+          ? <button type="button" className="module-grid-destination" tabIndex={-1}
+              aria-label={`${action} · ${id ? getName(id) : index + 1}`}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => commit(active.source, index, true)}>
+              <span>{action}</span>
+            </button>
+          : <div className="module-grid-destination" aria-hidden="true"><span>{action}</span></div>)}
+      </div>
+    );
+  }
 
-  // Keep the saved slot indices and internal gaps while hiding unused outer tracks.
-  const occupiedColumns = occupiedSlots.map((index) => index % columns);
-  const firstColumn = active ? 0 : Math.min(...occupiedColumns);
-  const lastColumn = active ? columns - 1 : Math.max(...occupiedColumns);
-  const firstSlot = active ? 0 : Math.floor(occupiedSlots[0] / columns) * columns;
+  if (last < 0) return null;
 
   return (
     <>
       <div className="module-list module-list-grid" data-columns={columns} ref={grid}
-        style={{ '--columns': lastColumn - firstColumn + 1 } as CSSProperties}>
-        {Array.from({ length: end - firstSlot }, (_, offset) => {
-          const index = firstSlot + offset;
-          const column = index % columns;
-          if (column < firstColumn || column > lastColumn) return null;
-          const id = visibleSlots[index] ?? null;
-          const targeted = active?.target === index;
-          const className = [
-            'module-slot',
-            id === null && 'module-grid-empty',
-            active && 'module-grid-moving',
-            targeted && 'module-grid-target',
-            active && !active.keyboard && id === active.source && 'module-dragging',
-          ].filter(Boolean).join(' ');
-          return (
-            <div key={id ?? `empty-${index}`} className={className} data-grid-slot={index}
-              aria-hidden={id === null ? true : undefined}
-              onDragOver={(event) => {
-                if (!active || active.keyboard || active.source === id) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'move';
-                if (!targeted) setMove({ ...active, target: index });
-              }}
-              onDragLeave={(event) => {
-                if (active && !active.keyboard && targeted && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setMove({ ...active, target: null });
-                }
-              }}
-              onDrop={(event) => {
-                if (!active || active.keyboard) return;
-                event.preventDefault();
-                commit(active.source, index);
-              }}>
-              {id !== null && renderCard(id,
-                <button type="button" className="icon-btn module-grid-grip" data-grid-grip={id}
-                  draggable={!saving} aria-disabled={saving}
-                  aria-pressed={Boolean(active?.keyboard && active.source === id)}
-                  title={t('layout.move', { name: getName(id) })} aria-label={t('layout.move', { name: getName(id) })}
-                  onDragStart={(event) => {
-                    if (saving) { event.preventDefault(); return; }
-                    event.dataTransfer.effectAllowed = 'move';
-                    event.dataTransfer.setData('text/plain', id);
-                    setMove({ source: id, target: null, keyboard: false });
-                  }}
-                  onDragEnd={() => setMove(null)}
-                  onClick={() => toggleMove(id, index)}
-                  onKeyDown={(event) => moveWithKeys(event, id, index)}
-                  onBlur={() => { if (active?.keyboard && active.source === id) setMove(null); }}>
-                  ⠿
-                </button>)}
-            </div>
-          );
-        })}
+        style={{ '--columns': columns } as CSSProperties}>
+        {stacks.map((indices, column) => <div key={column} className="module-grid-column">
+          {indices.map(renderSlot)}
+        </div>)}
       </div>
       <div className="visually-hidden" role="status">
         {active?.keyboard && active.target !== null && t('layout.movePosition', {

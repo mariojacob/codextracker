@@ -15,7 +15,7 @@ import { useProviders } from './hooks/useProviders.js';
 import { ProviderCards } from './components/ProviderCards.js';
 import { LocaleProvider, useLocale } from './i18n.js';
 import type { Settings } from '../shared/types.js';
-import { DEFAULT_MODULE_COLORS, moveGridModule, moveModule, withDashboardGrid, type DashboardSettings, type ModuleId } from '../shared/modules.js';
+import { DEFAULT_MODULE_COLORS, moveGridModule, moveModule, packedGrid, withDashboardGrid, type DashboardSettings, type ModuleId } from '../shared/modules.js';
 import type { ManualReset } from '../shared/manual-reset.js';
 
 function statusClass(pct: number | null, snapshotError: string | null | undefined): 'ok' | 'warn' | 'err' {
@@ -29,6 +29,7 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
   const { t } = useLocale();
   const [currentSettings, setCurrentSettings] = useState(initialSettings);
   const codexEnabled = currentSettings.codex_enabled;
+  const packed = currentSettings.dashboard.layout === 'grid' ? packedGrid(currentSettings) : currentSettings.dashboard.grid_slots;
   const { auth, snapshot, signIn, signOut } = useCodexData(codexEnabled);
   const providers = useProviders();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -157,6 +158,10 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
           onChange={handleLayoutChange} />
 
         <div className="app-header-actions">
+          {packed !== currentSettings.dashboard.grid_slots && <button className="btn-tiny grid-pack" type="button"
+            disabled={saving || settingsOpen} onClick={() => handleLayoutChange({ grid_slots: packed })}>
+            {t('layout.pack')}
+          </button>}
           <button className="icon-btn" type="button" onClick={() => void handleFitWindow()} disabled={fitting || saving}
             title={t('app.fitWindow.tooltip')} aria-label={t('app.fitWindow.tooltip')}>
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
@@ -202,7 +207,7 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
           codex={codexEnabled ? (controls, density, detailsId) =>
           <section className="provider-card provider-codex"
             style={{ borderColor: currentSettings.module_colors?.codex ?? DEFAULT_MODULE_COLORS.codex }}>
-            <div className="provider-card-head"><h3>ChatGPT / Codex</h3>
+            <div className="provider-card-head"><h3 draggable={!saving && !settingsOpen}>ChatGPT / Codex</h3>
               {density === 'full' && (snapshot?.plan || auth?.plan) && <span className="header-plan">{snapshot?.plan || auth?.plan}</span>}
               {controls}
             </div>
@@ -245,6 +250,7 @@ function Inner({ initialSettings }: { initialSettings: Settings }) {
         onSignOut={handleSignOut}
         onCodexRefresh={signIn}
         codexAuthenticated={isAuthed}
+        codexSnapshot={snapshot}
         onQuit={handleQuit}
         settings={currentSettings}
         saving={saving}

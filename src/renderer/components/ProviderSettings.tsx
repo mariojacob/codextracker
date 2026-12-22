@@ -1,137 +1,316 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_MODULE_COLORS, type ModuleId } from '../../shared/modules.js';
-import type { Settings } from '../../shared/types.js';
-import { PROVIDERS, defaultProviderSettings, type ProviderError, type ProviderId, type ProviderSettings as Configuration } from '../../shared/providers.js';
+import type { CachedSnapshot, Settings } from '../../shared/types.js';
+import { PROVIDERS, defaultProviderSettings, type ProviderError, type ProviderSettings as Configuration } from '../../shared/providers.js';
 import type { ProviderControls } from '../hooks/useProviders.js';
 import { useLocale } from '../i18n.js';
 import { LoginPrompt } from './LoginPrompt.js';
+import { settingsModules, SettingsIcon, Switch, type SettingsModule, type SaveSettings } from './SettingsControls.js';
 
-function ModuleColorPicker({ name, color, disabled, save }: {
-  name: string; color: string; disabled: boolean; save: (color: string) => Promise<void>;
-}) {
+interface Props {
+  settings: Settings;
+  save: SaveSettings;
+  controls: ProviderControls;
+  saving: boolean;
+  onWorking: (busy: boolean) => void;
+  codexAuthenticated: boolean;
+  codexSnapshot: CachedSnapshot | null;
+  onCodexRefresh: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+}
+
+function ModuleMark({ item }: { item: SettingsModule }) {
+  const initials = item.id === 'codex' ? 'C' : item.id === 'openrouter' ? 'OR' : item.name[0].toUpperCase();
+  return <span className="module-mark" style={{ backgroundColor: item.color }} aria-hidden="true">{initials}</span>;
+}
+
+function BorderColor({ item, settings, save }: Pick<Props, 'settings' | 'save'> & { item: SettingsModule }) {
   const { t } = useLocale();
+  const { id, name, color } = item;
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const input = inputRef.current!;
-    // The native change event commits the color after the picker is closed.
-    function commit() {
-      if (input.value !== color) void save(input.value).catch(() => { input.value = color; });
+    // Commit once when the native picker closes, without persisting preview colors.
+    async function commit() {
+      if (input.value === color) return;
+      const saved = await save({ ...settings, module_colors: { ...settings.module_colors, [id]: input.value } });
+      if (!saved) input.value = color;
     }
     input.addEventListener('change', commit);
     return () => input.removeEventListener('change', commit);
-  }, [color, save]);
+  }, [id, color, settings, save]);
 
-  return <label className="provider-color">
-    {t('providers.borderColor')}
-    <input ref={inputRef} type="color" defaultValue={color} disabled={disabled}
-      aria-label={t('providers.borderColorFor', { name })} />
-  </label>;
+  function reset() {
+    const colors = { ...settings.module_colors };
+    delete colors[id];
+    void save({ ...settings, module_colors: colors });
+  }
+
+  return <div className="settings-row color-row">
+    <label>{t('providers.borderColor')}
+      <input key={color} ref={inputRef} type="color" defaultValue={color}
+        aria-label={t('providers.borderColorFor', { name })} />
+    </label>
+    {color.toLowerCase() !== DEFAULT_MODULE_COLORS[id] && <button type="button" onClick={reset}
+      aria-label={t('settings.resetColor', { name })} title={t('settings.resetColor', { name })}>
+      <SettingsIcon name="reset" />{t('settings.defaultColor')}
+    </button>}
+  </div>;
 }
 
-export function ProviderSettings({ settings, save, controls, codexAuthenticated, onCodexRefresh, onSignOut }: {
-  settings: Settings; save: (next: Settings) => Promise<void>; controls: ProviderControls;
-  codexAuthenticated: boolean; onCodexRefresh: () => Promise<void>; onSignOut: () => Promise<void>;
-}) {
-  const { t, locale } = useLocale();
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [teams, setTeams] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, ProviderError | 'settings' | null>>({});
-  function colorPicker(id: ModuleId, name: string) {
-    return <ModuleColorPicker name={name} color={settings.module_colors?.[id] ?? DEFAULT_MODULE_COLORS[id]} disabled={busy != null}
-      save={(color) => save({ ...settings, module_colors: { ...settings.module_colors, [id]: color } })} />;
+export function ProviderSettings(props: Props) {
+  const { t } = useLocale();
+  const { settings, controls, codexAuthenticated } = props;
+  const items = settingsModules(settings);
+  const [query, setQuery] = useState('');
+  const [selection, setSelection] = useState<ModuleId | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const directory = useRef<HTMLDivElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const search = query.toLowerCase().split(/\s+/);
+  const matches = items.filter(item => {
+    const text = [item.name, item.id, item.id === 'codex' ? 'OpenAI' : '', t('providers.category.' + item.category)].join(' ').toLowerCase();
+    return search.every(word => text.includes(word));
+  });
+  const groups = [
+    { title: t('providers.active'), items: matches.filter(item => item.enabled) },
+    ...(['subscription', 'api'] as const).map(category => ({
+      title: t('providers.category.' + category), items: matches.filter(item => !item.enabled && item.category === category),
+    })),
+  ];
+  const first = groups.find(group => group.items.length)?.items[0];
+  const selected = matches.find(item => item.id === selection) ?? first;
+
+  useLayoutEffect(() => {
+    if (selected) {
+      setSelection(selected.id);
+      directory.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    }
+    if (details.current) details.current.scrollTop = 0;
+  }, [selected?.id, selected?.enabled]);
+
+  function select(id: ModuleId) {
+    setSelection(id);
+    setShowDetails(true);
+    requestAnimationFrame(() => {
+      if (!details.current) return;
+      details.current.scrollTop = 0;
+      if (!directory.current?.offsetWidth) details.current.querySelector<HTMLButtonElement>('.provider-back')?.focus();
+      else details.current.querySelector<HTMLElement>('input[type=password], .settings-switch')?.focus({ preventScroll: true });
+    });
   }
 
-  async function configure(id: ProviderId, patch: Partial<Configuration>) {
-    const current = settings.providers.find((provider) => provider.id === id) ?? defaultProviderSettings(id);
-    const providers = [...settings.providers.filter((provider) => provider.id !== id), { ...current, ...patch }];
-    setBusy(id); setErrors((all) => ({ ...all, [id]: null }));
-    try { await save({ ...settings, providers }); await controls.reloadConnections(); }
-    catch { setErrors((all) => ({ ...all, [id]: 'settings' })); }
-    finally { setBusy(null); }
+  function goBack() {
+    setShowDetails(false);
+    requestAnimationFrame(() => directory.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus());
   }
-  async function credentialAction(id: ProviderId, key: string, action: 'save' | 'import' | 'remove') {
-    setBusy(id); setErrors((all) => ({ ...all, [id]: null }));
-    try {
-      const result = action === 'save' ? await controls.saveCredential(id, drafts[key] ?? '')
+
+  return <div className="provider-settings" data-detail={showDetails}>
+    <div className="provider-directory" ref={directory}>
+      <label className="provider-search">
+        <SettingsIcon name="search" />
+        <input type="search" aria-label={t('providers.search')} placeholder={t('providers.search')} value={query}
+          onChange={event => {
+            setQuery(event.target.value);
+            setSelection(null);
+            setShowDetails(false);
+            if (directory.current) directory.current.scrollTop = 0;
+          }} onKeyDown={event => {
+            if (event.key === 'Enter' && selected) select(selected.id);
+          }} />
+      </label>
+      {groups.map(group => group.items.length > 0 && <section key={group.title}>
+        <h3>{group.title} <span>{group.items.length}</span></h3>
+        {group.items.map(item => {
+          const problem = item.enabled && (item.id === 'codex' ? !codexAuthenticated || props.codexSnapshot?.error
+            : controls.snapshots.find(s => s.id === item.id)?.error);
+          return <button key={item.id} data-provider={item.id} aria-current={selected?.id === item.id ? 'true' : undefined}
+            onClick={() => select(item.id)}>
+            <ModuleMark item={item} />
+            <span>{item.name}</span>
+            {problem && <span className="provider-alert" title={t('providers.status.attention')} aria-label={t('providers.status.attention')}>!</span>}
+            <SettingsIcon name="next" />
+          </button>;
+        })}
+      </section>)}
+      {!selected && <p role="status">{t('providers.noMatch')}</p>}
+    </div>
+    <div className="provider-detail" ref={details}>
+      <button className="provider-back" onClick={goBack}><SettingsIcon name="back" />{t('providers.all')}</button>
+      {selected && <ProviderDetails key={selected.id} {...props} item={selected} />}
+    </div>
+  </div>;
+}
+
+function ProviderDetails({ settings, save, controls, saving, onWorking, item, codexAuthenticated,
+  codexSnapshot, onCodexRefresh, onSignOut }: Props & { item: SettingsModule }) {
+  const { t, locale } = useLocale();
+  const { id, name, enabled } = item;
+  const definition = PROVIDERS.find(p => p.id === id);
+  const config = id === 'codex' ? null : settings.providers.find(p => p.id === id) ?? defaultProviderSettings(id);
+  const snapshot = controls.snapshots.find(p => p.id === id && p.region === config?.region);
+  const stored = controls.connections.some(c => c.id === id && c.region === config?.region && c.configured);
+  const local = definition?.auth === 'local';
+  const [draft, setDraft] = useState('');
+  const [team, setTeam] = useState(config?.team_id ?? '');
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<ProviderError | null>(null);
+  const needsKey = definition && !local && !stored;
+  const showInput = needsKey || editing;
+  const needsTeam = id === 'xai' && !config?.team_id;
+  const missingAccess = id === 'codex' ? !codexAuthenticated : needsKey || needsTeam;
+  const fetchError = id === 'codex' ? (codexSnapshot?.error ? 'network' : null) : snapshot?.error;
+  const problem = error ?? (enabled && !(missingAccess && fetchError === 'needs_auth') ? fetchError : null);
+  const status = problem ? 'attention' : !enabled ? 'off' : missingAccess ? 'setup'
+    : id === 'codex' ? 'signedIn' : snapshot?.state === 'ready' ? 'ready' : 'loading';
+  const ready = status === 'ready' || status === 'signedIn';
+  const reading = id === 'codex' ? codexSnapshot : snapshot;
+  const showHelp = id === 'codex' ? !enabled : !ready || editing;
+
+  function clearEditor() {
+    setDraft('');
+    setEditing(false);
+    setConfirm(false);
+    setError(null);
+  }
+
+  async function run(action: () => Promise<void>) {
+    setError(null);
+    onWorking(true);
+    try { await action(); }
+    catch { setError('network'); }
+    finally { onWorking(false); }
+  }
+
+  async function configure(patch: Partial<Configuration>) {
+    if (!config) return;
+    const providers = [...settings.providers.filter(p => p.id !== id), { ...config, ...patch }];
+    if (await save({ ...settings, providers })) {
+      if (patch.region) clearEditor();
+      await controls.reloadConnections();
+    }
+  }
+
+  function toggle(value: boolean) {
+    void run(async () => {
+      setConfirm(false);
+      if (id === 'codex') await save({ ...settings, codex_enabled: value });
+      else await configure({ enabled: value });
+    });
+  }
+
+  function credential(action: 'save' | 'import' | 'remove') {
+    if (id === 'codex') return;
+    void run(async () => {
+      const result = action === 'save' ? await controls.saveCredential(id, draft)
         : action === 'import' ? await controls.importCredential(id) : await controls.removeCredential(id);
-      if (result.ok) setDrafts((all) => ({ ...all, [key]: '' }));
-      else setErrors((all) => ({ ...all, [id]: result.error }));
-    } finally { setBusy(null); }
+      if (!result.ok) { setError(result.error ?? 'keyring'); return; }
+      clearEditor();
+      if (!enabled && action !== 'remove') await configure({ enabled: true });
+    });
   }
-  return <section className="settings-section provider-settings">
-    <h4>{t('providers.title')}</h4>
-    <p className="provider-note">{t('providers.settingsNote')}</p>
-    {(['subscription', 'api'] as const).map((category) => <div className="provider-category" key={category}>
-      <h5>{t(`providers.category.${category}`)}</h5>
-      {category === 'subscription' && <div className="provider-setting-card">
-        <div className="provider-setting-head">
-          <label className="provider-toggle"><input type="checkbox" checked={settings.codex_enabled} disabled={busy != null}
-            onChange={(event) => {
-              setBusy('codex');
-              void save({ ...settings, codex_enabled: event.target.checked }).catch(() => {}).finally(() => setBusy(null));
-            }} /><strong>ChatGPT / Codex</strong></label>
-          {colorPicker('codex', 'ChatGPT / Codex')}
+
+  const removeLabel = t(id === 'codex' ? 'settings.signOut' : 'providers.removeCredential');
+  const canRemove = id === 'codex' ? enabled && codexAuthenticated : !local && stored;
+  const dashboard = id !== 'codex' && <button className="settings-link" onClick={() =>
+    void run(async () => { await window.codexAPI.openProviderDashboard(id); })}>
+    {t('providers.dashboard')}<SettingsIcon name="external" />
+  </button>;
+
+  return <fieldset className="provider-form" disabled={saving} data-detail-id={id}>
+    <div className="provider-heading">
+      <ModuleMark item={item} />
+      <div>
+        <h3>{name}</h3>
+        <span className="provider-status" data-status={status} role="status">{t('providers.status.' + status)}</span>
+      </div>
+      {(enabled || !needsKey) && <label className="provider-enable">
+        {t(enabled ? 'providers.active' : 'providers.enable')}
+        <Switch label={t('providers.toggle', { name })} checked={enabled} onChange={toggle} />
+      </label>}
+    </div>
+    <BorderColor item={item} settings={settings} save={save} />
+    {problem && <p role="alert" className="settings-error">{t('providers.error.' + problem)}</p>}
+    {controls.error && !problem && definition && <p role="alert" className="settings-error">{t('providers.loadError')}</p>}
+    {showHelp && <div className="provider-help">
+      <p>{definition ? definition.help[locale] : t('providers.codexHelp')}</p>
+      {dashboard}
+    </div>}
+    {definition?.regions && config && <label className="settings-row">
+      {t('providers.region')}
+      <select value={config.region} onChange={event => {
+        const region = event.target.value as Configuration['region'];
+        void run(() => configure({ region }));
+      }}>
+        <option value="global">{t('providers.global')}</option><option value="china">{t('providers.china')}</option>
+      </select>
+    </label>}
+    {id === 'xai' && <form className="provider-team" onSubmit={event => {
+      event.preventDefault();
+      void run(() => configure({ team_id: team }));
+    }}>
+      <label>{t('providers.teamId')}
+        <input value={team} autoComplete="off" maxLength={128} required pattern="[a-zA-Z0-9_\-]+" onChange={event => setTeam(event.target.value)} />
+      </label>
+      <button disabled={config?.team_id === team || !/^[a-zA-Z0-9_-]{1,128}$/.test(team)}>{t('providers.saveTeam')}</button>
+    </form>}
+    {id === 'codex' && enabled && !codexAuthenticated && <LoginPrompt onImported={() => void run(onCodexRefresh)} />}
+    {definition && !local && showInput && <form className="credential-form" onSubmit={event => {
+      event.preventDefault();
+      if (draft.trim()) credential('save');
+    }}>
+      <label>{t('providers.auth.' + definition.auth)}
+        <input type="password" autoComplete="off" spellCheck={false} required value={draft} maxLength={16384}
+          placeholder={t(stored ? 'providers.replaceSecret' : 'providers.enterSecret')} onChange={event => setDraft(event.target.value)} />
+      </label>
+      <div className="provider-actions">
+        <button type="submit" className="settings-primary" disabled={!draft.trim() || needsTeam || team !== config?.team_id}>
+          {t(enabled ? 'providers.saveCredential' : 'providers.saveAndEnable')}
+        </button>
+        {definition.localImport && <button type="button" onClick={() => credential('import')}>
+          {t(enabled ? 'providers.import' : 'providers.importAndEnable')}
+        </button>}
+        {stored && <button type="button" onClick={clearEditor}>{t('manual.cancel')}</button>}
+      </div>
+      <p className="credential-storage"><SettingsIcon name="lock" />{t('providers.storage')}</p>
+    </form>}
+    {enabled && !showInput && (id !== 'codex' || codexAuthenticated) && <>
+      <div className="settings-group connection-data">
+        {id === 'codex' && codexSnapshot?.email &&
+          <div className="settings-row">{t('providers.account')}<strong>{codexSnapshot.email}</strong></div>}
+        {reading?.plan && <div className="settings-row">{t('providers.plan')}<strong>{reading.plan}</strong></div>}
+        {reading?.fetched_at && <div className="settings-row">{t('providers.updated')}
+          <strong>{new Date(reading.fetched_at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}</strong>
+        </div>}
+      </div>
+      <div className="provider-actions">
+        <button onClick={() => void run(() => id === 'codex' ? onCodexRefresh() : controls.refresh(id))}>
+          <SettingsIcon name="refresh" />{t('providers.check')}
+        </button>
+        {!showHelp && dashboard}
+      </div>
+    </>}
+    {canRemove && !editing && <div className="credential-management">
+      <h4>{t('providers.access')}</h4>
+      {confirm ? <>
+        <p>{t(id === 'codex' ? 'providers.confirmSignOut' : 'providers.confirmRemove', { name })}</p>
+        <div className="provider-actions">
+          <button onClick={() => setConfirm(false)}>{t('manual.cancel')}</button>
+          <button className="settings-danger" onClick={() => {
+            if (id === 'codex') void run(async () => { await onSignOut(); setConfirm(false); });
+            else credential('remove');
+          }}>{removeLabel}</button>
         </div>
-        {settings.codex_enabled && <>
-          <p className="provider-note">{t('providers.codexHelp')}</p>
-          {errors.codex && <p className="provider-error" role="status">{t(`providers.error.${errors.codex}`)}</p>}
-          {codexAuthenticated ? <div className="provider-setting-actions">
-            <button className="btn-tiny" disabled={busy != null} onClick={() => {
-              setBusy('codex'); setErrors((all) => ({ ...all, codex: null }));
-              void onCodexRefresh().catch(() => setErrors((all) => ({ ...all, codex: 'network' }))).finally(() => setBusy(null));
-            }}>{t('providers.check')}</button>
-            <button className="btn-tiny" disabled={busy != null} onClick={() => {
-              setBusy('codex'); setErrors((all) => ({ ...all, codex: null }));
-              void onSignOut().catch(() => setErrors((all) => ({ ...all, codex: 'keyring' }))).finally(() => setBusy(null));
-            }}>{t('settings.signOut')}</button>
-          </div> : <LoginPrompt onImported={() => void onCodexRefresh()} />}
-        </>}
-      </div>}
-      {PROVIDERS.filter((provider) => provider.category === category).map((definition) => {
-        const config = settings.providers.find((provider) => provider.id === definition.id) ?? defaultProviderSettings(definition.id);
-        const id = definition.id, key = `${id}-${config.region}`;
-        const connected = controls.connections.find((connection) => connection.id === id && connection.region === config.region)?.configured;
-        const snapshot = controls.snapshots.find((provider) => provider.id === id && provider.region === config.region);
-        return <div className="provider-setting-card" key={id}>
-          <div className="provider-setting-head">
-            <label className="provider-toggle"><input type="checkbox" checked={config.enabled} disabled={busy != null}
-              onChange={(event) => void configure(id, { enabled: event.target.checked })} /><strong>{definition.name}</strong></label>
-            {colorPicker(id, definition.name)}
-          </div>
-          {config.enabled && <>
-            {busy === id && <p className="provider-note" role="status">{t('providers.working')}</p>}
-            <p className="provider-note">{definition.help[locale]}</p>
-            {definition.regions && <label className="provider-field">{t('providers.region')}<select value={config.region} disabled={busy != null}
-              onChange={(event) => void configure(id, { region: event.target.value as Configuration['region'] })}>
-              <option value="global">{t('providers.global')}</option><option value="china">{t('providers.china')}</option>
-            </select></label>}
-            {id === 'xai' && <div className="provider-team-row"><label className="provider-field">{t('providers.teamId')}<input
-              value={teams[id] ?? config.team_id} autoComplete="off" maxLength={128} disabled={busy != null}
-              onChange={(event) => setTeams((all) => ({ ...all, [id]: event.target.value }))} /></label>
-              <button className="btn-tiny" disabled={busy != null || !/^[a-zA-Z0-9_-]{1,128}$/.test(teams[id] ?? config.team_id)} onClick={() => void configure(id, { team_id: teams[id] ?? config.team_id })}>{t('providers.saveTeam')}</button></div>}
-            {definition.auth !== 'local' && <>
-              <label className="provider-field">{t(`providers.auth.${definition.auth}`)}<input type="password" autoComplete="off" spellCheck={false}
-                value={drafts[key] ?? ''} maxLength={16384} disabled={busy != null} placeholder={connected ? t('providers.replaceSecret') : t('providers.enterSecret')}
-                onChange={(event) => setDrafts((all) => ({ ...all, [key]: event.target.value }))} /></label>
-              <div className="provider-setting-actions">
-                <button className="btn-tiny" disabled={busy != null || !drafts[key]?.trim()} onClick={() => void credentialAction(id, key, 'save')}>{t('providers.saveCredential')}</button>
-                {definition.localImport && <button className="btn-tiny" disabled={busy != null} onClick={() => void credentialAction(id, key, 'import')}>{t('providers.import')}</button>}
-                {connected && <button className="btn-tiny" disabled={busy != null} onClick={() => void credentialAction(id, key, 'remove')}>{t('providers.removeCredential')}</button>}
-              </div>
-              <p className="provider-note">{connected ? t('providers.credentialStored') : t('providers.notConnected')}</p>
-            </>}
-            {(errors[id] || snapshot?.error) && <p className="provider-error" role="status">{t(`providers.error.${errors[id] ?? snapshot?.error}`)}</p>}
-            {snapshot?.state === 'ready' && <p className="provider-connected">{t('providers.connected')}</p>}
-            <div className="provider-setting-actions">
-              <button className="btn-tiny" disabled={busy != null} onClick={() => { setBusy(id); void controls.refresh(id).finally(() => setBusy(null)); }}>{t('providers.check')}</button>
-              <button className="btn-tiny" onClick={() => void window.codexAPI.openProviderDashboard(id)}>{t('providers.dashboard')}</button>
-            </div>
-          </>}
-        </div>;
-      })}
-    </div>)}
-    <p className="provider-note">{t('providers.statisticsNote')}</p>
-  </section>;
+      </> : <>
+        <p className="credential-storage"><SettingsIcon name="lock" />{t(id === 'codex' ? 'providers.codexAccess' : 'providers.stored')}</p>
+        <div className="provider-actions">
+          {definition && <button onClick={() => setEditing(true)}>{t('providers.edit')}</button>}
+          <button className="settings-danger" onClick={() => setConfirm(true)}>{removeLabel}</button>
+        </div>
+      </>}
+    </div>}
+    {enabled && <p className="provider-pause">{t('providers.pause')}</p>}
+  </fieldset>;
 }
