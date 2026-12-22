@@ -11,9 +11,9 @@ Monitor subscription quotas, plan your daily allowance, and follow API balances 
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT license"></a>
 </p>
 
-[**Download 2.5.2 for Windows x64**](https://github.com/mariojacob/codextracker/releases/download/v2.5.2/CodexTracker-2.5.2.exe) · [SHA-256](https://github.com/mariojacob/codextracker/releases/download/v2.5.2/CodexTracker-2.5.2.exe.sha256) · [Release notes](https://github.com/mariojacob/codextracker/releases/tag/v2.5.2) · [Provider setup](docs/providers.md)
+[**Download 2.6.0 for Windows x64**](https://github.com/mariojacob/codextracker/releases/download/v2.6.0/CodexTracker-2.6.0.exe) · [SHA-256](https://github.com/mariojacob/codextracker/releases/download/v2.6.0/CodexTracker-2.6.0.exe.sha256) · [Release notes](https://github.com/mariojacob/codextracker/releases/tag/v2.6.0) · [Provider setup](docs/providers.md)
 
-**New in 2.6.0** — Search providers in Settings, monitor Venice AI and OpenRouter balances, and arrange dashboard cards in independent columns.
+**New in 2.6.0** — Track [Venice AI](docs/providers.md#venice-ai) and [OpenRouter](docs/providers.md#openrouter) balances, arrange dashboard cards in independent columns, and change each card’s border color directly in the searchable provider settings.
 
 ![CodexTracker 2.6.0 with colored borders around its dashboard modules, quota bars, reset markers, and API balances](docs/images/v2.6.0-layout.png)
 
@@ -89,7 +89,7 @@ Select a provider to see its connection status, setup instructions and saved log
 
 ## Portable installation
 
-1. Download `CodexTracker-2.5.2.exe` and its matching `.exe.sha256` file from [GitHub Releases](https://github.com/mariojacob/codextracker/releases/tag/v2.5.2) and [verify the checksum](#verify-sha-256).
+1. Download `CodexTracker-2.6.0.exe` and its matching `.exe.sha256` file from [GitHub Releases](https://github.com/mariojacob/codextracker/releases/tag/v2.6.0) and [verify the checksum](#verify-sha-256).
 2. If you're upgrading, quit the previous copy from the system tray. Run the new executable from any folder. Your settings and history carry over.
 3. Open Settings and choose the modules you want to monitor. For Codex, import your existing CLI sign-in; other modules can run independently.
 
@@ -100,7 +100,7 @@ The executable is currently unsigned because the project does not have a trusted
 Run PowerShell in the download folder:
 
 ```powershell
-$exe = Get-Item -LiteralPath .\CodexTracker-2.5.2.exe -ErrorAction Stop
+$exe = Get-Item -LiteralPath .\CodexTracker-2.6.0.exe -ErrorAction Stop
 $expected = (Get-Content "$($exe.FullName).sha256").Split(' ')[0].Trim()
 $actual = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected.ToLowerInvariant()) { throw 'Checksum mismatch' }
